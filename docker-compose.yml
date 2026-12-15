@@ -26,6 +26,13 @@ services:
       SEED_DEMO: ${SEED_DEMO:-0}
       DEMO_PASSWORD: ${DEMO_PASSWORD:-}
       COOKIE_SECURE: ${COOKIE_SECURE:-0}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      LEGAL_OPERATOR: ${LEGAL_OPERATOR:-}
+      LEGAL_CONTACT: ${LEGAL_CONTACT:-}
     ports:
       # Нужен приложению в разработке: Metro берёт API отсюда
       - '127.0.0.1:4000:4000'

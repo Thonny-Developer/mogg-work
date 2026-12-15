@@ -41,6 +41,10 @@ export const briefFromCache = (id: string) =>
 export const useCompany = (id: string) =>
   useQuery({ queryKey: ['company', id], queryFn: () => api<Company>('GET', `/companies/${id}`) });
 
+export type LegalDoc = { title: string; updated: string; lead: string; sections: { title: string; text?: string[]; points?: string[] }[] };
+export const useLegal = (doc: string) =>
+  useQuery({ queryKey: ['legal', doc], queryFn: () => api<LegalDoc>('GET', `/legal/${doc}`) });
+
 export function useMyApplications() {
   const enabled = useAuth((s) => !!s.user);
   const query = useQuery({ queryKey: ['applications'], enabled, queryFn: () => api<List<MyApplication>>('GET', '/me/applications') });

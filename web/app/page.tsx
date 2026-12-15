@@ -58,7 +58,14 @@ export default async function Home() {
           <Link href="/hire/new" className="pill pill-white">Разместить вакансию <Disc /></Link>
         </div>
       </section>
-      <footer className="foot"><span aria-hidden>Mogg Work</span><p>Компании и вакансии на сайте вымышленные: это демонстрация.</p></footer>
+      <footer className="foot">
+        <span aria-hidden>Mogg Work</span>
+        <p>Компании и вакансии на сайте вымышленные: это демонстрация.</p>
+        <nav aria-label="Документы">
+          <Link href="/privacy" className="link">Политика конфиденциальности</Link>
+          <Link href="/terms" className="link">Пользовательское соглашение</Link>
+        </nav>
+      </footer>
     </main>
   );
 }

@@ -162,6 +162,8 @@ function Account() {
       ) : (
         <PillButton label="Войти" icon="log-in" onPress={() => router.push('/login')} />
       )}
+      <TextButton label="Политика конфиденциальности" onPress={() => router.push('/legal/privacy')} />
+      <TextButton label="Пользовательское соглашение" onPress={() => router.push('/legal/terms')} />
     </View>
   );
 }

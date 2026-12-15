@@ -11,7 +11,14 @@ const { connect, migrate } = await import('../src/db.ts');
 const { seed, DEMO_EMPLOYER, DEMO_SEEKER } = await import('../src/seed.ts');
 
 const sql = connect(url);
-const app = await buildApp(sql);
+const letters: { to: string; code: string }[] = [];
+let mailDown = false;
+const app = await buildApp(sql, async (to, letter) => {
+  if (mailDown) throw new Error('SMTP недоступен');
+  const code = letter.subject.slice(0, 6);
+  assert.ok(letter.html.includes(code) && letter.text.includes(code));
+  letters.push({ to, code });
+});
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 let ip = 1;
@@ -23,11 +30,15 @@ async function call(method: Method, path: string, body?: object, token?: string)
   });
   return { status: res.statusCode, body: res.body ? res.json() : null, res };
 }
+async function signup(email: string) {
+  const { ticket } = (await call('POST', '/auth/register', { email, password: 'secret-123', accept: true })).body;
+  return call('POST', '/auth/verify', { ticket, code: letters.at(-1)!.code });
+}
 const login = async (email: string) => (await call('POST', '/auth/login', { email, password: 'demo-pass-1' })).body.token as string;
 
 before(async () => {
   await sql.unsafe('drop schema public cascade; create schema public');
-  assert.deepEqual(await migrate(sql), ['001_init.sql']);
+  assert.deepEqual(await migrate(sql), ['001_init.sql', '002_signups.sql']);
   assert.deepEqual(await migrate(sql), []);
   assert.equal(await seed(sql, 'demo-pass-1'), true);
   assert.equal(await seed(sql, 'demo-pass-1'), false);
@@ -68,13 +79,13 @@ test('регистрация, вход и выход', async () => {
   ip++;
   const bad = await call('POST', '/auth/register', { email: 'x', password: '1' });
   assert.equal(bad.status, 400);
-  assert.deepEqual(Object.keys(bad.body.fields).sort(), ['email', 'password']);
+  assert.deepEqual(Object.keys(bad.body.fields).sort(), ['accept', 'email', 'password']);
 
-  const ok = await call('POST', '/auth/register', { email: ' New@Mail.kz ', password: 'secret-123' });
+  const ok = await signup(' New@Mail.kz ');
   assert.equal(ok.status, 201);
   assert.equal(ok.body.user.email, 'new@mail.kz');
   assert.match(String(ok.res.headers['set-cookie']), /HttpOnly; SameSite=Lax/);
-  assert.equal((await call('POST', '/auth/register', { email: 'new@mail.kz', password: 'secret-123' })).status, 409);
+  assert.equal((await call('POST', '/auth/register', { email: 'new@mail.kz', password: 'secret-123', accept: true })).status, 409);
   assert.equal((await call('POST', '/auth/login', { email: 'new@mail.kz', password: 'wrong-pass' })).status, 401);
   assert.equal((await call('POST', '/auth/login', { email: 'none@mail.kz', password: 'wrong-pass' })).status, 401);
 
@@ -86,6 +97,48 @@ test('регистрация, вход и выход', async () => {
   assert.equal(web.json().token, undefined);
 });
 
+test('код из письма', async () => {
+  ip++;
+  const email = 'code@mail.kz';
+  const form = { email, password: 'secret-123', accept: true };
+  const { ticket, resendIn } = (await call('POST', '/auth/register', form)).body;
+  const first = letters.at(-1)!;
+  assert.equal(first.to, email);
+  assert.match(first.code, /^\d{6}$/);
+  assert.equal(resendIn, 60);
+  // До подтверждения аккаунта нет, второе письмо сразу не уходит
+  assert.equal((await call('POST', '/auth/login', form)).status, 401);
+  assert.equal((await call('POST', '/auth/register', form)).body.code, 'too_soon');
+  assert.equal((await call('POST', '/auth/resend', { ticket })).body.code, 'too_soon');
+
+  const wrong = first.code === '000000' ? '000001' : '000000';
+  ip++;
+  const tries = await Promise.all(Array.from({ length: 8 }, () => call('POST', '/auth/verify', { ticket, code: wrong })));
+  assert.equal(tries.filter((t) => t.body.code === 'bad_code').length, 4);
+  assert.equal((await call('POST', '/auth/verify', { ticket, code: first.code })).status, 410);
+
+  ip++;
+  await sql`update signups set sent_at = now() - interval '2 minutes'`;
+  assert.equal((await call('POST', '/auth/resend', { ticket })).status, 200);
+  await sql`update signups set sent_at = now() - interval '11 minutes'`;
+  assert.equal((await call('POST', '/auth/verify', { ticket, code: letters.at(-1)!.code })).status, 410);
+  await call('POST', '/auth/resend', { ticket });
+  const done = await call('POST', '/auth/verify', { ticket, code: letters.at(-1)!.code });
+  assert.equal(done.status, 201);
+  assert.equal((await sql`select terms from users where email = ${email}`)[0]!.terms.length, 10);
+  assert.equal((await sql`select 1 from signups where email = ${email}`).length, 0);
+});
+
+test('письмо не ушло: можно сразу повторить', async () => {
+  ip++;
+  const form = { email: 'down@mail.kz', password: 'secret-123', accept: true };
+  mailDown = true;
+  assert.equal((await call('POST', '/auth/register', form)).body.code, 'mail_failed');
+  mailDown = false;
+  assert.equal((await call('POST', '/auth/register', form)).status, 202);
+  for (const doc of ['privacy', 'terms']) assert.ok((await call('GET', `/legal/${doc}`)).body.sections.length > 5);
+});
+
 test('подбор пароля ограничен', async () => {
   ip++;
   const codes = [];
@@ -95,8 +148,8 @@ test('подбор пароля ограничен', async () => {
 
 test('путь целиком: вакансия, отклик, статус, снятие', async () => {
   ip++;
-  const employer = (await call('POST', '/auth/register', { email: 'boss@mail.kz', password: 'secret-123' })).body.token;
-  const seeker = (await call('POST', '/auth/register', { email: 'aliya@mail.kz', password: 'secret-123' })).body.token;
+  const employer = (await signup('boss@mail.kz')).body.token;
+  const seeker = (await signup('aliya@mail.kz')).body.token;
   const stranger = await login(DEMO_EMPLOYER);
 
   assert.equal((await call('POST', '/vacancies', VACANCY)).status, 401);

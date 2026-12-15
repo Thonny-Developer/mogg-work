@@ -1,9 +1,13 @@
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { randomInt } from 'node:crypto';
+
+import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from 'fastify';
 
 import { checkPassword, closeSession, findUser, hashPassword, openSession } from '../auth.ts';
 import type { Sql } from '../db.ts';
 import { ApiError, parse } from '../errors.ts';
-import { Credentials } from '../schemas.ts';
+import { LEGAL_VERSION } from '../legal.ts';
+import { CODE_MINUTES, codeLetter, type Mailer } from '../mail.ts';
+import { Credentials, Registration, Ticket, Verification } from '../schemas.ts';
 
 // Подбор пароля: не больше десяти попыток в минуту с одного адреса
 const limit = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } };
@@ -11,13 +15,100 @@ const limit = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } };
 // Сайт живёт на cookie и не должен видеть токен в JS, приложению он нужен явно
 const isApp = (req: FastifyRequest) => req.headers['x-client'] === 'mobile';
 
-export function authRoutes(app: FastifyInstance, sql: Sql) {
+const MAX_ATTEMPTS = 5;
+const MAX_SENDS = 5;
+const RESEND_SECONDS = 60;
+
+const newCode = () => String(randomInt(1_000_000)).padStart(6, '0');
+const expired = () => new ApiError(410, 'code_expired', 'Код больше не действует. Запросите новый.');
+
+/** Не чаще письма в минуту и не больше пяти в час на один адрес */
+function checkPace(sends: number, wait: number) {
+  if (wait > 0) throw new ApiError(429, 'too_soon', `Код уже отправлен. Новый можно запросить через ${wait} с.`);
+  if (sends >= MAX_SENDS) throw new ApiError(429, 'too_many_codes', 'Слишком много писем на этот адрес. Попробуйте через час.');
+}
+
+export function authRoutes(app: FastifyInstance, sql: Sql, mailer: Mailer | null) {
+  /** Отправляет код. Без SMTP пишет его в журнал, чтобы сервис можно было запустить у себя. */
+  async function sendCode(log: FastifyBaseLogger, email: string, code: string) {
+    if (!mailer) return log.warn({ email, code }, 'SMTP не настроен, код только в журнале');
+    try {
+      await mailer(email, codeLetter(code));
+    } catch (err) {
+      log.error({ err }, 'письмо с кодом не отправлено');
+      throw new ApiError(502, 'mail_failed', 'Не получилось отправить письмо. Попробуйте ещё раз чуть позже.');
+    }
+  }
+
   app.post('/auth/register', limit, async (req, reply) => {
-    const { email, password } = parse(Credentials, req.body);
-    const [user] = await sql<{ id: string; email: string }[]>`
-      insert into users (email, password_hash) values (${email}, ${await hashPassword(password)})
-      on conflict (email) do nothing returning id, email`;
-    if (!user) throw new ApiError(409, 'email_taken', 'Такой аккаунт уже есть', { email: 'Почта занята. Попробуйте войти.' });
+    const { email, password } = parse(Registration, req.body);
+    const taken = new ApiError(409, 'email_taken', 'Такой аккаунт уже есть', { email: 'Почта занята. Попробуйте войти.' });
+    if ((await sql`select 1 from users where email = ${email}`).length) throw taken;
+
+    const code = newCode();
+    const [passwordHash, codeHash] = await Promise.all([hashPassword(password), hashPassword(code)]);
+    const ticket = await sql.begin(async (tx) => {
+      // Два одновременных запроса не должны обойти ограничение
+      await tx`select pg_advisory_xact_lock(hashtextextended(${email}, 727003))`;
+      await tx`delete from signups where created_at < now() - interval '1 day'`;
+      const [seen] = await tx<{ sends: number; wait: number }[]>`
+        select coalesce(sum(sends), 0)::int as sends,
+          coalesce(ceil(${RESEND_SECONDS} - extract(epoch from now() - max(sent_at))), 0)::int as wait
+        from signups where email = ${email} and created_at > now() - interval '1 hour'`;
+      checkPace(seen!.sends, seen!.wait);
+      const [row] = await tx<{ id: string }[]>`
+        insert into signups (email, password_hash, code_hash, terms) values (${email}, ${passwordHash}, ${codeHash}, ${LEGAL_VERSION})
+        returning id`;
+      return row!.id;
+    });
+    try {
+      await sendCode(req.log, email, code);
+    } catch (err) {
+      await sql`delete from signups where id = ${ticket}`;
+      throw err;
+    }
+    return reply.code(202).send({ ticket, email, resendIn: RESEND_SECONDS });
+  });
+
+  app.post('/auth/resend', limit, async (req) => {
+    const { ticket } = parse(Ticket, req.body);
+    const code = newCode();
+    const codeHash = await hashPassword(code);
+    const email = await sql.begin(async (tx) => {
+      const [row] = await tx<{ email: string }[]>`select email from signups where id = ${ticket}`;
+      if (!row) throw expired();
+      await tx`select pg_advisory_xact_lock(hashtextextended(${row.email}, 727003))`;
+      const [seen] = await tx<{ sends: number; wait: number }[]>`
+        select sum(sends)::int as sends, ceil(${RESEND_SECONDS} - extract(epoch from now() - max(sent_at)))::int as wait
+        from signups where email = ${row.email}`;
+      checkPace(seen!.sends, seen!.wait);
+      await tx`update signups set code_hash = ${codeHash}, attempts = 0, sends = sends + 1, sent_at = now() where id = ${ticket}`;
+      return row.email;
+    });
+    await sendCode(req.log, email, code);
+    return { ticket, email, resendIn: RESEND_SECONDS };
+  });
+
+  app.post('/auth/verify', limit, async (req, reply) => {
+    const { ticket, code } = parse(Verification, req.body);
+    // Попытка списывается до проверки, поэтому пачка параллельных запросов не даст лишних
+    const [row] = await sql<{ email: string; code_hash: string; password_hash: string; terms: string; attempts: number }[]>`
+      update signups set attempts = attempts + 1
+      where id = ${ticket} and attempts < ${MAX_ATTEMPTS} and sent_at > now() - make_interval(mins => ${CODE_MINUTES})
+      returning email, code_hash, password_hash, terms, attempts`;
+    if (!row) throw expired();
+    if (!(await checkPassword(code, row.code_hash))) {
+      if (row.attempts >= MAX_ATTEMPTS) throw expired();
+      throw new ApiError(400, 'bad_code', 'Код не подошёл', { code: 'Код не подошёл. Проверьте цифры в последнем письме.' });
+    }
+    const user = await sql.begin(async (tx) => {
+      const [created] = await tx<{ id: string; email: string }[]>`
+        insert into users (email, password_hash, terms, terms_at) values (${row.email}, ${row.password_hash}, ${row.terms}, now())
+        on conflict (email) do nothing returning id, email`;
+      await tx`delete from signups where email = ${row.email}`;
+      return created;
+    });
+    if (!user) throw new ApiError(409, 'email_taken', 'Такой аккаунт уже есть. Войдите в него.');
     const token = await openSession(sql, reply, user.id);
     return reply.code(201).send({ user, ...(isApp(req) && { token }) });
   });

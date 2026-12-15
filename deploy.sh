@@ -31,6 +31,11 @@ trap 'rm -f "$archive"' EXIT
 git archive --format=tar.gz -o "$archive" HEAD backend web docker-compose.yml docker-compose.prod.yml Caddyfile
 
 ssh "$target" 'mkdir -p mogg-work && cat > mogg-work/release.tgz' < "$archive"
+# Почта и сведения об операторе берутся из .env на этом компьютере
+if [[ -f .env ]]; then
+  { grep -E '^(SMTP_[A-Z]+|MAIL_FROM|LEGAL_[A-Z]+)=.+' .env || true; } |
+    ssh "$target" 'umask 077; cat > mogg-work/.env.mail'
+fi
 ssh "$target" "SITE='$site' TRUSTED_PROXIES='$proxies' bash -s" <<'REMOTE'
 set -euo pipefail
 cd ~/mogg-work
@@ -52,6 +57,11 @@ if [[ ! -f .env ]]; then
     echo "DEMO_PASSWORD=$(openssl rand -hex 8)"
   } > .env
 fi
+if [[ -s .env.mail ]]; then
+  sed -i -E '/^(SMTP_[A-Z]+|MAIL_FROM|LEGAL_[A-Z]+)=/d' .env
+  cat .env.mail >> .env
+fi
+rm -f .env.mail
 sed -i '/^SITE=/d; /^TRUSTED_PROXIES=/d' .env
 printf 'SITE=%s\nTRUSTED_PROXIES=%s\n' "$SITE" "$TRUSTED_PROXIES" >> .env
 

@@ -6,12 +6,14 @@ import Fastify, { type FastifyError } from 'fastify';
 import { config } from './config.ts';
 import type { Sql } from './db.ts';
 import { ApiError } from './errors.ts';
+import { LEGAL } from './legal.ts';
+import { type Mailer, smtpMailer } from './mail.ts';
 import { authRoutes } from './routes/auth.ts';
 import { employerRoutes } from './routes/employer.ts';
 import { seekerRoutes } from './routes/seeker.ts';
 import { vacancyRoutes } from './routes/vacancies.ts';
 
-export async function buildApp(sql: Sql) {
+export async function buildApp(sql: Sql, mailer: Mailer | null = smtpMailer()) {
   const app = Fastify({
     logger: { level: config.logLevel, redact: ['req.headers.authorization', 'req.headers.cookie'] },
     // Адрес клиента берём из заголовка только от соседей по внутренней сети (сайт, прокси)
@@ -45,7 +47,9 @@ export async function buildApp(sql: Sql) {
         await sql`select 1`;
         return { ok: true };
       });
-      authRoutes(api, sql);
+      api.get('/legal/privacy', async () => LEGAL.privacy);
+      api.get('/legal/terms', async () => LEGAL.terms);
+      authRoutes(api, sql, mailer);
       vacancyRoutes(api, sql);
       seekerRoutes(api, sql);
       employerRoutes(api, sql);

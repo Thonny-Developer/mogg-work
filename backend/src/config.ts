@@ -8,5 +8,17 @@ export const config = {
   cookieSecure: bool(process.env.COOKIE_SECURE),
   seedDemo: bool(process.env.SEED_DEMO),
   demoPassword: process.env.DEMO_PASSWORD ?? '',
+  smtp: {
+    host: process.env.SMTP_HOST ?? '',
+    port: Number(process.env.SMTP_PORT || 587),
+    user: process.env.SMTP_USER ?? '',
+    password: process.env.SMTP_PASSWORD ?? '',
+    from: process.env.MAIL_FROM || process.env.SMTP_USER || '',
+  },
+  /** Подставляются в политику конфиденциальности и соглашение */
+  legal: {
+    operator: process.env.LEGAL_OPERATOR ?? '',
+    contact: process.env.LEGAL_CONTACT || process.env.SMTP_USER || '',
+  },
   logLevel: process.env.LOG_LEVEL ?? 'info',
 };

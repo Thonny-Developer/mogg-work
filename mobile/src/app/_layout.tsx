@@ -57,7 +57,8 @@ export default function RootLayout() {
               <Stack.Screen name="vacancy/[id]" />
               <Stack.Screen name="company/[id]" />
               <Stack.Screen name="employer/[id]" />
-              <Stack.Screen name="login" options={{ presentation: 'fullScreenModal' }} />
+              <Stack.Screen name="legal/[doc]" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="login" options={{ presentation: 'fullScreenModal' }} />
               <Stack.Screen name="employer/new" options={{ presentation: 'fullScreenModal' }} />
             </Stack.Protected>
             <Stack.Protected guard={!onboarded} redirectTo="(tabs)">

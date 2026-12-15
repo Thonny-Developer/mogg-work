@@ -19,8 +19,17 @@ export async function pushResume(): Promise<void> {
   if (useStore.getState().resume === resume) useStore.setState({ resumeDirty: false });
 }
 
-export async function enter(mode: 'login' | 'register', email: string, password: string): Promise<void> {
-  const session = await api<Session>('POST', `/auth/${mode}`, { email, password });
+export type Sent = { ticket: string; email: string; resendIn: number };
+
+export const signIn = async (email: string, password: string) => enter(await api<Session>('POST', '/auth/login', { email, password }));
+/** Аккаунт появится только после кода из письма */
+export const signUp = (email: string, password: string, accept: boolean) =>
+  api<Sent>('POST', '/auth/register', { email, password, accept });
+export const resendCode = (ticket: string) => api<Sent>('POST', '/auth/resend', { ticket });
+export const confirmCode = async (ticket: string, code: string) =>
+  enter(await api<Session>('POST', '/auth/verify', { ticket, code }));
+
+async function enter(session: Session): Promise<void> {
   setToken(session.token);
   await writeSession({ token: session.token, user: session.user });
   queryClient.removeQueries({ queryKey: ['vacancy'] });

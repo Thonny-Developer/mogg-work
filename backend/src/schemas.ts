@@ -16,6 +16,14 @@ export const Credentials = z.object({
   password: z.string('Укажите пароль').min(8, 'Не короче 8 символов').max(200, 'Не длиннее 200 символов'),
 });
 
+export const Registration = Credentials.extend({
+  accept: z.literal(true, 'Чтобы создать аккаунт, примите документы'),
+});
+export const Ticket = z.object({ ticket: z.uuid('Начните регистрацию заново') });
+export const Verification = Ticket.extend({
+  code: z.string('Введите код').transform((s) => s.replace(/\s/g, '')).pipe(z.string().regex(/^\d{6}$/, 'В коде шесть цифр')),
+});
+
 export const Resume = z.object({
   name: text(120), position: text(120), city: text(80), contact: text(160), about: text(2000), education: text(1000),
   salary: text(5).regex(/^\d*$/, 'Только цифры'),
