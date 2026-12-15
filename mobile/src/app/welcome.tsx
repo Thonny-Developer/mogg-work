@@ -8,15 +8,17 @@ import { CompanyMark } from '@/components/CompanyMark';
 import { Icon } from '@/components/Icon';
 import { Txt } from '@/components/Txt';
 import { salaryRange } from '@/lib/format';
-import { useCompany, useStore, useVacancy } from '@/store';
+import { useStore } from '@/store';
 import { color, EASE_OUT, font, radius, space } from '@/theme';
+
+// Пример для первого экрана: он открывается раньше, чем придёт ответ сервера
+const SAMPLE = { title: 'Фронтенд-разработчик', pay: salaryRange(900, 1400), stack: 'React, TypeScript' };
+const SAMPLE_COMPANY = { color: color.mint, mark: 4 };
 
 export default function Welcome() {
   const { width, height } = useWindowDimensions();
   const { top, bottom } = useSafeAreaInsets();
   const finish = useStore((s) => s.finishOnboarding);
-  const vacancy = useVacancy('v1')!;
-  const company = useCompany(vacancy.companyId);
   const reduced = useReducedMotion();
 
   const word = useSharedValue(reduced ? 1 : 0);
@@ -59,16 +61,16 @@ export default function Welcome() {
       </Animated.View>
 
       <Animated.View style={[styles.card, { top: stageTop }, cardStyle]}>
-        <CompanyMark company={company} size={48} onSky />
+        <CompanyMark company={SAMPLE_COMPANY} size={48} onSky />
         <View style={styles.cardText}>
-          <Txt v="strong" c="white">{vacancy.title}</Txt>
-          <Txt v="strong" c="sky">{salaryRange(vacancy.from, vacancy.to)}</Txt>
+          <Txt v="strong" c="white">{SAMPLE.title}</Txt>
+          <Txt v="strong" c="sky">{SAMPLE.pay}</Txt>
         </View>
       </Animated.View>
 
       {roomy && <Animated.View style={[styles.tag, { top: wordTop + size * 2 }, tagStyle]}>
         <Icon name="checkmark" size={18} c="sky" />
-        <Txt v="label" c="white">{vacancy.stack.join(', ')}</Txt>
+        <Txt v="label" c="white">{SAMPLE.stack}</Txt>
       </Animated.View>}
 
       <View style={[styles.footer, { paddingBottom: Math.max(bottom, space.l) + space.s }]}>

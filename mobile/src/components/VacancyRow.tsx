@@ -1,34 +1,43 @@
 import { router } from 'expo-router';
-import { memo } from 'react';
+import { memo, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { FORMATS } from '@/data/dictionaries';
-import type { Vacancy } from '@/data/types';
+import type { VacancyBrief } from '@/data/types';
 import { salaryRange } from '@/lib/format';
-import { useCompany } from '@/store';
 import { color, space } from '@/theme';
 
 import { CompanyMark } from './CompanyMark';
 import { Press } from './Press';
 import { Txt } from './Txt';
 
+type Props = {
+  vacancy: VacancyBrief;
+  /** Вместо компании и города */
+  extra?: ReactNode;
+  /** Вместо перехода на страницу вакансии */
+  onPress?: (id: string) => void;
+};
+
 /** Строка списка на чёрной шторке */
-export const VacancyRow = memo(function VacancyRow({ vacancy }: { vacancy: Vacancy }) {
-  const company = useCompany(vacancy.companyId);
+export const VacancyRow = memo(function VacancyRow({ vacancy, extra, onPress }: Props) {
+  const { company } = vacancy;
   return (
     <Press
       outer={styles.outer}
       style={styles.row}
       accessibilityHint="Открыть вакансию"
-      onPress={() => router.push({ pathname: '/vacancy/[id]', params: { id: vacancy.id } })}
+      onPress={() => onPress ? onPress(vacancy.id) : router.push({ pathname: '/vacancy/[id]', params: { id: vacancy.id } })}
     >
       <CompanyMark company={company} />
       <View style={styles.body}>
         <Txt v="strong" c="white" numberOfLines={2}>{vacancy.title}</Txt>
         <Txt v="label" c="sky">{salaryRange(vacancy.from, vacancy.to)}</Txt>
-        <Txt v="small" c="inkText" numberOfLines={1}>
-          {company?.name}, {vacancy.format === 'remote' ? FORMATS.remote.toLowerCase() : vacancy.city}
-        </Txt>
+        {extra ?? (
+          <Txt v="small" c="inkText" numberOfLines={1}>
+            {company.name}, {vacancy.format === 'remote' ? FORMATS.remote.toLowerCase() : vacancy.city}
+          </Txt>
+        )}
       </View>
     </Press>
   );

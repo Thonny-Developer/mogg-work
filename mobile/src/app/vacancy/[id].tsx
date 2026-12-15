@@ -5,10 +5,14 @@ import { ScrollView, Share, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { briefFromCache, useApply, useFresh, useUnpublish, useVacancy, useWithdraw } from '@/api/hooks';
+import { ApiFail } from '@/api/http';
 import { PillButton, RoundButton, TextButton } from '@/components/Buttons';
 import { SkillTag } from '@/components/Chip';
 import { CompanyMark } from '@/components/CompanyMark';
+import { FormError } from '@/components/FormError';
 import { Icon } from '@/components/Icon';
+import { ListState } from '@/components/ListState';
 import { goBack, NotFound } from '@/components/NotFound';
 import { Press } from '@/components/Press';
 import { StatusLine } from '@/components/StatusLine';
@@ -18,24 +22,39 @@ import { FORMATS, LEVELS } from '@/data/dictionaries';
 import type { Vacancy } from '@/data/types';
 import { ago, salaryRange } from '@/lib/format';
 import { matchCount } from '@/lib/search';
-import { missingForApply, OWN_COMPANY_ID, useApplication, useCompany, useStore, useVacancy } from '@/store';
+import { missingForApply, useStore } from '@/store';
+import { useAuth } from '@/store/auth';
 import { color, radius, space } from '@/theme';
 
 const APPEAR = FadeIn.duration(200);
 
 export default function VacancyScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const vacancy = useVacancy(id);
-  const company = useCompany(vacancy?.companyId ?? '');
+  const query = useVacancy(id);
+  useFresh(query);
+  const full = query.data;
+  const vacancy = full ?? briefFromCache(id);
   const skills = useStore((s) => s.resume.skills);
   const [footer, setFooter] = useState(120);
 
-  if (!vacancy) return <NotFound title="Вакансия закрыта" text="Работодатель снял её с публикации." />;
+  if (query.error instanceof ApiFail && [400, 404].includes(query.error.status)) {
+    return <NotFound title="Вакансия не найдена" text="Возможно, работодатель её удалил." />;
+  }
+  if (!vacancy) {
+    return (
+      <Screen>
+        <SkyTop><View style={styles.pad}><RoundButton icon="arrow-back" label="Назад" onPress={goBack} /></View></SkyTop>
+        <SheetEdge />
+        <ListState query={query} />
+      </Screen>
+    );
+  }
+  const { company } = vacancy;
 
   const matched = matchCount(vacancy, skills);
   const share = () =>
     Share.share({
-      message: `${vacancy.title}, ${company?.name}\n${salaryRange(vacancy.from, vacancy.to)}\n${vacancy.city}, ${FORMATS[vacancy.format].toLowerCase()}`,
+      message: `${vacancy.title}, ${company.name}\n${salaryRange(vacancy.from, vacancy.to)}\n${vacancy.city}, ${FORMATS[vacancy.format].toLowerCase()}`,
     }).catch(() => {});
 
   return (
@@ -56,12 +75,12 @@ export default function VacancyScreen() {
             <Press
               style={styles.company}
               accessibilityHint="Открыть профиль компании"
-              onPress={() => router.push({ pathname: '/company/[id]', params: { id: vacancy.companyId } })}
+              onPress={() => router.push({ pathname: '/company/[id]', params: { id: company.id } })}
             >
               <CompanyMark company={company} size={48} onSky />
               <View style={{ flex: 1 }}>
-                <Txt v="strong">{company?.name}</Txt>
-                <Txt v="small" c="skyText">{company?.field}</Txt>
+                <Txt v="strong">{company.name}</Txt>
+                <Txt v="small" c="skyText">{company.field}</Txt>
               </View>
               <Icon name="chevron-forward" />
             </Press>
@@ -75,7 +94,7 @@ export default function VacancyScreen() {
             <View style={styles.tags}>
               {vacancy.stack.map((s) => <SkillTag key={s} label={s} matched={skills.includes(s)} />)}
             </View>
-            {skills.length > 0 && vacancy.companyId !== OWN_COMPANY_ID && (
+            {skills.length > 0 && full && !full.mine && (
               <Txt v="small" c="skyText" style={{ marginTop: space.s }}>
                 {matched ? `В вашем резюме есть ${matched} из ${vacancy.stack.length}` : 'Этих навыков пока нет в вашем резюме'}
               </Txt>
@@ -84,13 +103,16 @@ export default function VacancyScreen() {
         </SkyTop>
 
         <SheetEdge />
-        <View style={[styles.pad, styles.sheet]}>
-          <Txt c="white">{vacancy.about}</Txt>
-          <Points title="Что делать" items={vacancy.tasks} />
-          <Points title="Что важно" items={vacancy.needs} />
-        </View>
+        <ListState query={query} />
+        {full && (
+          <View style={[styles.pad, styles.sheet]}>
+            <Txt c="white">{full.about}</Txt>
+            <Points title="Что делать" items={full.tasks} />
+            <Points title="Что важно" items={full.needs} />
+          </View>
+        )}
       </ScrollView>
-      <ApplyBar vacancy={vacancy} onHeight={setFooter} />
+      {full && <ApplyBar vacancy={full} onHeight={setFooter} />}
     </Screen>
   );
 }
@@ -122,33 +144,31 @@ function Points({ title, items }: { title: string; items: string[] }) {
 /** Закреплённая панель: отклик, его статус или управление своей вакансией */
 function ApplyBar({ vacancy, onHeight }: { vacancy: Vacancy; onHeight: (h: number) => void }) {
   const { bottom } = useSafeAreaInsets();
-  const application = useApplication(vacancy.id);
+  const signedIn = useAuth((s) => !!s.user);
   const resume = useStore((s) => s.resume);
-  const apply = useStore((s) => s.apply);
-  const withdraw = useStore((s) => s.withdraw);
-  const unpublish = useStore((s) => s.unpublish);
+  const apply = useApply(vacancy.id);
+  const withdraw = useWithdraw(vacancy.id);
+  const unpublish = useUnpublish(vacancy.id);
   const [confirming, setConfirming] = useState(false);
 
+  const { application } = vacancy;
   const missing = missingForApply(resume);
+  const error = apply.error ?? withdraw.error ?? unpublish.error;
   let content: ReactNode;
 
-  if (vacancy.companyId === OWN_COMPANY_ID) {
+  if (vacancy.mine && !vacancy.closed) {
     content = confirming ? (
       <View style={styles.row}>
         <Txt v="strong" c="white" style={{ flex: 1 }}>Снять вакансию с публикации?</Txt>
         <TextButton label="Оставить" c="sky" onPress={() => setConfirming(false)} />
-        <TextButton
-          label="Снять"
-          c="coral"
-          onPress={() => {
-            goBack();
-            unpublish(vacancy.id);
-          }}
-        />
+        <TextButton label="Снять" c="coral" onPress={() => !unpublish.isPending && unpublish.mutate(undefined, { onSuccess: goBack })} />
       </View>
     ) : (
-      <View style={styles.row}>
-        <Txt v="strong" c="white" style={{ flex: 1 }}>Это ваша вакансия</Txt>
+      <View style={{ gap: space.s }}>
+        <PillButton
+          label="Отклики" icon="people" tone="sky"
+          onPress={() => router.push({ pathname: '/employer/[id]', params: { id: vacancy.id } })}
+        />
         <TextButton label="Снять с публикации" c="sky" onPress={() => setConfirming(true)} />
       </View>
     );
@@ -160,15 +180,28 @@ function ApplyBar({ vacancy, onHeight }: { vacancy: Vacancy; onHeight: (h: numbe
           <StatusLine status={application.status} note={ago(application.at).toLowerCase()} />
         </View>
         {application.status !== 'rejected' && (
-          <TextButton label="Отозвать" c="sky" onPress={() => withdraw(vacancy.id)} />
+          <TextButton label="Отозвать" c="sky" onPress={() => !withdraw.isPending && withdraw.mutate(application.id)} />
         )}
       </Animated.View>
+    );
+  } else if (vacancy.closed) {
+    content = (
+      <View style={styles.row}>
+        <Txt v="strong" c="white" style={{ flex: 1 }}>Вакансия закрыта, откликнуться уже нельзя</Txt>
+      </View>
+    );
+  } else if (!signedIn) {
+    content = (
+      <View style={{ gap: space.m }}>
+        <Txt v="small" c="inkText">Войдите, чтобы отправить резюме и получить ответ.</Txt>
+        <PillButton label="Войти и откликнуться" icon="log-in" tone="sky" onPress={() => router.push('/login')} />
+      </View>
     );
   } else if (missing.length) {
     content = (
       <View style={{ gap: space.m }}>
         <Txt v="small" c="inkText">Чтобы откликнуться, добавьте в резюме: {missing.join(', ')}.</Txt>
-        <PillButton label="Заполнить резюме" icon="create" tone="sky" onPress={() => router.navigate('/resume')} />
+        <PillButton label="Заполнить резюме" icon="create" tone="sky" onPress={() => router.dismissTo('/resume')} />
       </View>
     );
   } else {
@@ -177,11 +210,14 @@ function ApplyBar({ vacancy, onHeight }: { vacancy: Vacancy; onHeight: (h: numbe
         label="Откликнуться"
         icon="arrow-up"
         tone="sky"
+        busy={apply.isPending}
         hint={`Отправить резюме: ${resume.position}`}
-        onPress={() => {
-          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-          apply(vacancy.id);
-        }}
+        onPress={() =>
+          apply.mutate(undefined, {
+            onSuccess: () => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success),
+            onError: () => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error),
+          })
+        }
       />
     );
   }
@@ -191,6 +227,7 @@ function ApplyBar({ vacancy, onHeight }: { vacancy: Vacancy; onHeight: (h: numbe
       onLayout={(e) => onHeight(e.nativeEvent.layout.height)}
       style={[styles.bar, { paddingBottom: Math.max(bottom, space.l) }]}
     >
+      <FormError dark text={error?.message} />
       {content}
     </View>
   );
@@ -213,7 +250,7 @@ const styles = StyleSheet.create({
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.sky, marginTop: 8 },
   bar: {
     position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: space.m, paddingHorizontal: space.gutter,
-    backgroundColor: color.raised, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet,
+    backgroundColor: color.raised, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, gap: space.s,
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.l, minHeight: 60 },
 });

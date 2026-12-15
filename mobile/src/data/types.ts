@@ -2,36 +2,31 @@ export type Format = 'remote' | 'hybrid' | 'office';
 export type Level = 'junior' | 'middle' | 'senior' | 'lead';
 export type Status = 'sent' | 'viewed' | 'interview' | 'rejected';
 
-export type Company = {
-  id: string;
-  name: string;
-  field: string;
-  city: string;
-  people: string;
-  founded: string;
-  about: string;
-  color: string;
-  mark: number;
-};
+export type CompanyBrief = { id: string; name: string; field: string; city: string; color: string; mark: number };
+export type Company = CompanyBrief & { people: string; founded: string; about: string };
 
-export type Vacancy = {
+/** Зарплата в тысячах тенге */
+export type VacancyBrief = {
   id: string;
-  companyId: string;
   title: string;
-  /** Вилка в тысячах тенге */
   from: number;
   to: number;
   city: string;
   format: Format;
   level: Level;
   stack: string[];
+  postedAt: number;
+  closed: boolean;
+  company: CompanyBrief;
+};
+
+export type Vacancy = VacancyBrief & {
   about: string;
   tasks: string[];
   needs: string[];
-  postedAt: number;
+  mine: boolean;
+  application: { id: string; status: Status; at: number } | null;
 };
-
-export type Application = { vacancyId: string; status: Status; at: number };
 
 export type Experience = { id: string; role: string; company: string; period: string; details: string };
 
@@ -47,4 +42,7 @@ export type Resume = {
   education: string;
 };
 
-export type OwnCompany = { name: string; city: string };
+export type MyApplication = { id: string; status: Status; at: number; vacancy: VacancyBrief };
+export type MyVacancy = VacancyBrief & { applications: number; fresh: number };
+export type Applicant = { id: string; status: Status; at: number; resume: Resume };
+export type User = { id: string; email: string };

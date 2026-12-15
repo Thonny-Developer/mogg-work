@@ -1,16 +1,15 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import type { Resume } from '@/data/types';
 import { groupDigits } from '@/lib/format';
-import { useStore } from '@/store';
 import { color, radius, space } from '@/theme';
 
 import { SkillTag } from './Chip';
 import { Txt } from './Txt';
 
 /** Резюме в том виде, в котором его получает работодатель */
-export function ResumeSheet() {
-  const r = useStore((s) => s.resume);
+export function ResumeSheet({ resume: r }: { resume: Resume }) {
   const jobs = r.experience.filter((e) => e.role || e.company);
   const blank = !r.name && !r.position && !r.skills.length && !jobs.length;
 

@@ -1,5 +1,5 @@
 import type { StyleProp, ViewStyle } from 'react-native';
-import { StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { color, radius } from '@/theme';
 
@@ -20,16 +20,25 @@ type PillProps = {
   tone?: keyof typeof TONES;
   outer?: StyleProp<ViewStyle>;
   hint?: string;
+  /** Идёт запрос: вместо значка крутится индикатор, повторное нажатие не сработает */
+  busy?: boolean;
 };
 
 /** Главная кнопка: подпись слева, круг со значком справа */
-export function PillButton({ label, icon, onPress, tone = 'ink', outer, hint }: PillProps) {
+export function PillButton({ label, icon, onPress, tone = 'ink', outer, hint, busy }: PillProps) {
   const t = TONES[tone];
   return (
-    <Press onPress={onPress} outer={outer} style={[styles.pill, { backgroundColor: color[t.bg] }]} accessibilityHint={hint}>
+    <Press
+      onPress={onPress}
+      disabled={busy}
+      outer={outer}
+      style={[styles.pill, { backgroundColor: color[t.bg] }]}
+      accessibilityHint={hint}
+      accessibilityState={{ busy, disabled: busy }}
+    >
       <Txt v="strong" c={t.text} style={styles.pillText} numberOfLines={2}>{label}</Txt>
       <View style={[styles.disc, { backgroundColor: color[t.disc] }]}>
-        <Icon name={icon} c={t.glyph} />
+        {busy ? <ActivityIndicator size="small" color={color[t.glyph]} /> : <Icon name={icon} c={t.glyph} />}
       </View>
     </Press>
   );

@@ -3,25 +3,42 @@ import { useMemo } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useCompany, useVacancies } from '@/api/hooks';
+import { ApiFail } from '@/api/http';
 import { RoundButton } from '@/components/Buttons';
 import { CompanyMark } from '@/components/CompanyMark';
 import { Empty } from '@/components/Empty';
+import { ListState } from '@/components/ListState';
 import { goBack, NotFound } from '@/components/NotFound';
 import { Screen, SheetEdge, SkyTop } from '@/components/Surface';
 import { Txt } from '@/components/Txt';
 import { VacancyRow } from '@/components/VacancyRow';
 import { vacanciesWord } from '@/lib/format';
-import { useCompany, useVacancies } from '@/store';
 import { color, radius, space } from '@/theme';
 
 export default function CompanyScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { bottom } = useSafeAreaInsets();
-  const company = useCompany(id);
-  const vacancies = useVacancies();
-  const open = useMemo(() => vacancies.filter((v) => v.companyId === id), [vacancies, id]);
+  const companyQuery = useCompany(id);
+  const query = useVacancies();
+  const vacancies = query.items;
+  // Название и знак есть уже в списке вакансий, остальное догрузится
+  const brief = useMemo(() => vacancies.find((v) => v.company.id === id)?.company, [vacancies, id]);
+  const company = companyQuery.data ?? (brief && { ...brief, about: '', people: '', founded: '' });
+  const open = useMemo(() => vacancies.filter((v) => v.company.id === id), [vacancies, id]);
 
-  if (!company) return <NotFound title="Компания не найдена" text="Возможно, её профиль удалён." />;
+  if (companyQuery.error instanceof ApiFail && [400, 404].includes(companyQuery.error.status)) {
+    return <NotFound title="Компания не найдена" text="Возможно, её профиль удалён." />;
+  }
+  if (!company) {
+    return (
+      <Screen>
+        <SkyTop><View style={styles.pad}><RoundButton icon="arrow-back" label="Назад" onPress={goBack} /></View></SkyTop>
+        <SheetEdge />
+        <ListState query={companyQuery} />
+      </Screen>
+    );
+  }
 
   return (
     <Screen>
@@ -52,6 +69,8 @@ export default function CompanyScreen() {
             </Txt>
             {open.map((v) => <VacancyRow key={v.id} vacancy={v} />)}
           </>
+        ) : !query.data ? (
+          <ListState query={query} />
         ) : (
           <Empty title="Открытых вакансий нет" text="Загляните позже или поищите похожие в поиске." />
         )}

@@ -22,6 +22,11 @@ export function validate(f: VacancyForm): FormErrors {
   if (f.city.trim().length < 2) e.city = 'Укажите город';
   if (!f.stack.length) e.stack = 'Выберите хотя бы одну технологию';
   if (f.about.trim().length < 20) e.about = 'Опишите работу подробнее, от 20 символов';
+  for (const k of ['tasks', 'needs'] as const) {
+    const items = lines(f[k]);
+    if (items.length > 20) e[k] = 'Не больше 20 пунктов';
+    else if (items.some((t) => t.length > 300)) e[k] = 'Каждый пункт не длиннее 300 символов';
+  }
   return e;
 }
 

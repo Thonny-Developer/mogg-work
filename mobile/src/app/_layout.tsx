@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -8,7 +9,10 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { useReducedMotion } from 'react-native-reanimated';
 
+import { persistOptions, queryClient } from '@/api/query';
 import { useStore } from '@/store';
+import { useAuth } from '@/store/auth';
+import { startSession } from '@/store/session';
 import { color } from '@/theme';
 
 SplashScreen.preventAutoHideAsync();
@@ -22,8 +26,13 @@ export default function RootLayout() {
   });
   const hydrated = useStore((s) => s.hydrated);
   const onboarded = useStore((s) => s.onboarded);
+  const sessionRead = useAuth((s) => s.ready);
   const reduced = useReducedMotion();
-  const ready = (loaded || !!error) && hydrated;
+  const ready = (loaded || !!error) && hydrated && sessionRead;
+
+  useEffect(() => {
+    if (hydrated) startSession();
+  }, [hydrated]);
 
   useEffect(() => {
     if (ready) SplashScreen.hideAsync();
@@ -34,24 +43,28 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <KeyboardProvider>
-        <StatusBar style="dark" />
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            animation: reduced ? 'fade' : 'default',
-            contentStyle: { backgroundColor: color.sky },
-          }}
-        >
-          <Stack.Protected guard={onboarded} redirectTo="welcome">
-            <Stack.Screen name="(tabs)" />
-            <Stack.Screen name="vacancy/[id]" />
-            <Stack.Screen name="company/[id]" />
-            <Stack.Screen name="employer/new" options={{ presentation: 'fullScreenModal' }} />
-          </Stack.Protected>
-          <Stack.Protected guard={!onboarded} redirectTo="(tabs)">
-            <Stack.Screen name="welcome" options={{ animation: 'fade' }} />
-          </Stack.Protected>
-        </Stack>
+        <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
+          <StatusBar style="dark" />
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              animation: reduced ? 'fade' : 'default',
+              contentStyle: { backgroundColor: color.sky },
+            }}
+          >
+            <Stack.Protected guard={onboarded} redirectTo="welcome">
+              <Stack.Screen name="(tabs)" />
+              <Stack.Screen name="vacancy/[id]" />
+              <Stack.Screen name="company/[id]" />
+              <Stack.Screen name="employer/[id]" />
+              <Stack.Screen name="login" options={{ presentation: 'fullScreenModal' }} />
+              <Stack.Screen name="employer/new" options={{ presentation: 'fullScreenModal' }} />
+            </Stack.Protected>
+            <Stack.Protected guard={!onboarded} redirectTo="(tabs)">
+              <Stack.Screen name="welcome" options={{ animation: 'fade' }} />
+            </Stack.Protected>
+          </Stack>
+        </PersistQueryClientProvider>
       </KeyboardProvider>
     </GestureHandlerRootView>
   );

@@ -17,7 +17,7 @@ const MARKS = [
   'M3 10q4.500-5 9 0t9 0v4q-4.500 5-9 0t-9 0z',
 ];
 
-type Props = { company: Company | undefined; size?: number; onSky?: boolean };
+type Props = { company: Pick<Company, 'color' | 'mark'> | undefined; size?: number; onSky?: boolean };
 
 export const CompanyMark = memo(function CompanyMark({ company, size = 52, onSky }: Props) {
   const disc = size * 0.64;
@@ -29,7 +29,7 @@ export const CompanyMark = memo(function CompanyMark({ company, size = 52, onSky
     >
       <View style={[styles.disc, { width: disc, height: disc, borderRadius: disc / 2, backgroundColor: company?.color ?? color.white }]}>
         <Svg width={disc * 0.62} height={disc * 0.62} viewBox="0 0 24 24">
-          <Path d={MARKS[company?.mark ?? 0]} fill={color.ink} />
+          <Path d={MARKS[(company?.mark ?? 0) % MARKS.length]} fill={color.ink} />
         </Svg>
       </View>
     </View>

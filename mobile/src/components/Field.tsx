@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type ComponentRef, type Ref, useState } from 'react';
 import { StyleSheet, TextInput, type TextInputProps, View } from 'react-native';
 
 import { color, font, radius, space } from '@/theme';
@@ -6,14 +6,15 @@ import { color, font, radius, space } from '@/theme';
 import { Icon } from './Icon';
 import { Txt } from './Txt';
 
-type Props = Omit<TextInputProps, 'ref'> & { label: string; error?: string; hint?: string; flex?: boolean };
+type Props = Omit<TextInputProps, 'ref'> & { label: string; error?: string; hint?: string; flex?: boolean; input?: Ref<ComponentRef<typeof TextInput>> };
 
-export function Field({ label, error, hint, flex, multiline, style, onFocus, onBlur, ...rest }: Props) {
+export function Field({ label, error, hint, flex, input, multiline, style, onFocus, onBlur, ...rest }: Props) {
   const [focused, setFocused] = useState(false);
   return (
     <View style={[styles.wrap, flex && { flex: 1 }]}>
       <Txt v="label">{label}</Txt>
       <TextInput
+        ref={input}
         accessibilityLabel={label}
         accessibilityHint={error ?? hint}
         placeholderTextColor={color.skyText}

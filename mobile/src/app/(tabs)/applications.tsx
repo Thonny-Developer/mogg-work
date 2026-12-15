@@ -3,27 +3,33 @@ import { router } from 'expo-router';
 import { memo, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { useFresh, useMyApplications } from '@/api/hooks';
 import { TextButton } from '@/components/Buttons';
 import { CompanyMark } from '@/components/CompanyMark';
 import { Empty } from '@/components/Empty';
+import { ListState, SignInFirst, usePull } from '@/components/ListState';
 import { Press } from '@/components/Press';
 import { StatusLine } from '@/components/StatusLine';
 import { Screen, SheetEdge, SkyTop } from '@/components/Surface';
 import { Txt } from '@/components/Txt';
 import { STATUS_ORDER, STATUSES } from '@/data/dictionaries';
-import type { Application, Status } from '@/data/types';
+import type { MyApplication, Status } from '@/data/types';
 import { ago, plural } from '@/lib/format';
-import { useCompany, useStore, useVacancy } from '@/store';
+import { useAuth } from '@/store/auth';
 import { color, radius, space, TAB_BAR_SPACE } from '@/theme';
 
 const TRACK = 168;
 const MIN = 56;
 
-const renderItem = ({ item }: { item: Application }) => <Row application={item} />;
-const keyExtractor = (a: Application) => a.vacancyId;
+const renderItem = ({ item }: { item: MyApplication }) => <Row application={item} />;
+const keyExtractor = (a: MyApplication) => a.id;
 
 export default function Applications() {
-  const applications = useStore((s) => s.applications);
+  const signedIn = useAuth((s) => !!s.user);
+  const query = useMyApplications();
+  useFresh(query, signedIn);
+  const pull = usePull(query.refetch, signedIn);
+  const applications = query.items;
   const [picked, setPicked] = useState<Status | null>(null);
 
   const counts = useMemo(() => {
@@ -94,11 +100,16 @@ export default function Applications() {
     <Screen>
       <FlashList
         data={list}
+        refreshControl={pull}
         renderItem={renderItem}
         keyExtractor={keyExtractor}
         ListHeaderComponent={header}
         ListEmptyComponent={
-          total ? (
+          !signedIn ? (
+            <SignInFirst text="Отклики хранятся в аккаунте. Войдите, чтобы видеть ответы работодателей." />
+          ) : query.data === undefined ? (
+            <ListState query={query} />
+          ) : total ? (
             <Empty title="Здесь пусто" text="Откликов с таким статусом пока нет." />
           ) : (
             <Empty
@@ -116,20 +127,18 @@ export default function Applications() {
   );
 }
 
-const Row = memo(function Row({ application }: { application: Application }) {
-  const vacancy = useVacancy(application.vacancyId);
-  const company = useCompany(vacancy?.companyId ?? '');
-  if (!vacancy) return null;
+const Row = memo(function Row({ application }: { application: MyApplication }) {
+  const { vacancy } = application;
   return (
     <Press
       style={styles.row}
       accessibilityHint="Открыть вакансию"
       onPress={() => router.push({ pathname: '/vacancy/[id]', params: { id: vacancy.id } })}
     >
-      <CompanyMark company={company} />
+      <CompanyMark company={vacancy.company} />
       <View style={{ flex: 1, gap: 2 }}>
         <Txt v="strong" c="white" numberOfLines={2}>{vacancy.title}</Txt>
-        <Txt v="small" c="inkText" numberOfLines={1}>{company?.name}</Txt>
+        <Txt v="small" c="inkText" numberOfLines={1}>{vacancy.company.name}{vacancy.closed && ', вакансия закрыта'}</Txt>
         <StatusLine status={application.status} note={ago(application.at).toLowerCase()} />
       </View>
     </Press>

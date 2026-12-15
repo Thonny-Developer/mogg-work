@@ -2,24 +2,26 @@ import { router } from 'expo-router';
 import { useMemo } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
+import { useFresh, useVacancies } from '@/api/hooks';
 import { PillButton, TextButton } from '@/components/Buttons';
 import { Icon } from '@/components/Icon';
+import { ListState, usePull } from '@/components/ListState';
 import { Press } from '@/components/Press';
 import { Screen, SheetEdge, SkyTop } from '@/components/Surface';
 import { Txt } from '@/components/Txt';
 import { VacancyRow } from '@/components/VacancyRow';
 import { STACKS } from '@/data/dictionaries';
-import type { Vacancy } from '@/data/types';
+import type { VacancyBrief } from '@/data/types';
 import { groupDigits, initials, vacanciesWord } from '@/lib/format';
 import { matchCount, sortByMatch } from '@/lib/search';
-import { resumeProgress, useStore, useVacancies } from '@/store';
+import { resumeProgress, useStore } from '@/store';
 import { useFilters } from '@/store/filters';
 import { color, radius, space, TAB_BAR_SPACE } from '@/theme';
 
 const SHOWN = 6;
 
 /** Стеки по числу вакансий, свои навыки впереди */
-function demand(vacancies: Vacancy[], skills: string[]) {
+function demand(vacancies: VacancyBrief[], skills: string[]) {
   return STACKS.map((name) => {
     const list = vacancies.filter((v) => v.stack.includes(name));
     const top = list.reduce((max, v) => Math.max(max, v.to), 0);
@@ -31,7 +33,11 @@ function demand(vacancies: Vacancy[], skills: string[]) {
 }
 
 export default function Home() {
-  const vacancies = useVacancies();
+  const query = useVacancies();
+  useFresh(query);
+  const pull = usePull(query.refetch);
+  const vacancies = query.items;
+  const loaded = query.data !== undefined;
   const resume = useStore((s) => s.resume);
   const showStack = useFilters((s) => s.showStack);
   const { skills } = resume;
@@ -47,16 +53,20 @@ export default function Home() {
 
   return (
     <Screen>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: TAB_BAR_SPACE + 24 }}>
+      <ScrollView refreshControl={pull} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: TAB_BAR_SPACE + 24 }}>
         <SkyTop>
           <View style={styles.head}>
             <View style={{ flex: 1 }} accessible accessibilityRole="header">
               <Txt v="display">
-                {count}
-                {personal && <Txt v="display" c="skyText"> из {vacancies.length}</Txt>}
+                {loaded ? count : 'Вакансии'}
+                {loaded && personal && <Txt v="display" c="skyText"> из {vacancies.length}</Txt>}
               </Txt>
               <Txt v="strong">
-                {personal ? 'вакансий по вашему стеку' : `${vacanciesWord(count)} в разработке, данных и дизайне`}
+                {!loaded
+                  ? 'в разработке, данных и дизайне'
+                  : personal
+                    ? 'вакансий по вашему стеку'
+                    : `${vacanciesWord(count)} в разработке, данных и дизайне`}
               </Txt>
             </View>
             <Press accessibilityLabel="Моё резюме" style={styles.avatar} onPress={() => router.navigate('/resume')}>
@@ -69,6 +79,7 @@ export default function Home() {
           </View>
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cards}>
+            {!loaded && [0, 1, 2].map((i) => <View key={i} style={styles.card} />)}
             {cards.map((s) => (
               <Press
                 key={s.name}
@@ -106,9 +117,10 @@ export default function Home() {
           </Txt>
           <TextButton label="Все" c="sky" onPress={() => router.navigate('/search')} />
         </View>
-        {!personal && (
+        {loaded && !personal && (
           <Txt v="small" c="inkText" style={styles.note}>Отметьте навыки в резюме, и здесь останутся подходящие.</Txt>
         )}
+        <ListState query={query} />
         {list.map((v) => <VacancyRow key={v.id} vacancy={v} />)}
       </ScrollView>
     </Screen>
