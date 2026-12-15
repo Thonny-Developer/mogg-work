@@ -2,6 +2,7 @@
 # Выкладывает сайт, бэкенд и базу на сервер с Ubuntu или Debian.
 #   ./deploy.sh root@203.0.113.10                 адрес вида 203-0-113-10.sslip.io
 #   ./deploy.sh root@203.0.113.10 moggwork.kz     свой домен, уже направленный на сервер
+#   BEHIND_PROXY=1 ./deploy.sh имя@адрес домен    HTTPS держит хостинг и шлёт запросы на порт 80
 # Повторный запуск обновляет код, база и пароли остаются.
 set -euo pipefail
 
@@ -14,6 +15,13 @@ if [[ -z $domain ]]; then
 fi
 [[ $domain =~ ^[A-Za-z0-9.-]+$ ]] || { echo 'Домен записан неверно' >&2; exit 1; }
 
+site=$domain
+proxies=127.0.0.1/32
+if [[ ${BEHIND_PROXY:-0} = 1 ]]; then
+  site=:80
+  proxies=private_ranges
+fi
+
 cd "$(dirname "$0")"
 [[ -z $(git status --porcelain -- backend web docker-compose.yml docker-compose.prod.yml Caddyfile) ]] ||
   echo 'Есть незакоммиченные правки, на сервер уйдёт последний коммит.' >&2
@@ -23,7 +31,7 @@ trap 'rm -f "$archive"' EXIT
 git archive --format=tar.gz -o "$archive" HEAD backend web docker-compose.yml docker-compose.prod.yml Caddyfile
 
 ssh "$target" 'mkdir -p mogg-work && cat > mogg-work/release.tgz' < "$archive"
-ssh "$target" "DOMAIN='$domain' bash -s" <<'REMOTE'
+ssh "$target" "SITE='$site' TRUSTED_PROXIES='$proxies' bash -s" <<'REMOTE'
 set -euo pipefail
 cd ~/mogg-work
 sudo=; [[ $(id -u) = 0 ]] || sudo=sudo
@@ -44,8 +52,8 @@ if [[ ! -f .env ]]; then
     echo "DEMO_PASSWORD=$(openssl rand -hex 8)"
   } > .env
 fi
-sed -i '/^DOMAIN=/d' .env
-echo "DOMAIN=$DOMAIN" >> .env
+sed -i '/^SITE=/d; /^TRUSTED_PROXIES=/d' .env
+printf 'SITE=%s\nTRUSTED_PROXIES=%s\n' "$SITE" "$TRUSTED_PROXIES" >> .env
 
 compose="$sudo docker compose -f docker-compose.yml -f docker-compose.prod.yml"
 $compose up -d --build --wait --wait-timeout 300 --remove-orphans

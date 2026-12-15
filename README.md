@@ -43,6 +43,7 @@ npm start
 ```bash
 ./deploy.sh root@203.0.113.10               # адрес 203-0-113-10.sslip.io
 ./deploy.sh root@203.0.113.10 moggwork.kz   # свой домен
+BEHIND_PROXY=1 ./deploy.sh moggwork@moggwork.hosting.thonny.dev moggwork.hosting.thonny.dev   # HTTPS держит хостинг
 ```
 
 Скрипт ставит Docker, создаёт пароли, собирает контейнеры и получает сертификат HTTPS. Повторный запуск обновляет код и не трогает базу. На сервер уходит последний коммит.

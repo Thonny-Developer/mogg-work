@@ -1,4 +1,11 @@
-{$DOMAIN} {
+{
+	servers {
+		# Настоящий адрес посетителя берём у внешнего прокси, только если он есть
+		trusted_proxies static {$TRUSTED_PROXIES:127.0.0.1/32}
+	}
+}
+
+{$SITE} {
 	encode zstd gzip
 	header Strict-Transport-Security "max-age=31536000"
 	reverse_proxy /api/* backend:4000

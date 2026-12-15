@@ -1,4 +1,4 @@
-# Боевой запуск: наружу открыт только Caddy, сертификат он получает сам
+# Боевой запуск: наружу открыт только Caddy. Если SITE это домен, сертификат он получает сам.
 services:
   backend:
     environment:
@@ -8,7 +8,9 @@ services:
     image: caddy:2-alpine
     restart: unless-stopped
     environment:
-      DOMAIN: ${DOMAIN:?Укажите DOMAIN в .env}
+      # Домен или :80, если HTTPS держит внешний прокси
+      SITE: ${SITE:?Укажите SITE в .env}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1/32}
     ports:
       - '80:80'
       - '443:443'
