@@ -1,0 +1,49 @@
+name: mogg-work
+
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: mogg
+      POSTGRES_DB: mogg
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Скопируйте .env.example в .env}
+    volumes:
+      # Начиная с 18-й версии образ хранит данные в подпапке, поэтому том подключается уровнем выше
+      - db:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U mogg -d mogg -h 127.0.0.1']
+      interval: 5s
+      timeout: 3s
+      start_period: 30s
+      retries: 10
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://mogg:${POSTGRES_PASSWORD}@db:5432/mogg
+      SEED_DEMO: ${SEED_DEMO:-0}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-0}
+    ports:
+      # Нужен приложению в разработке: Metro берёт API отсюда
+      - '127.0.0.1:4000:4000'
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ./web
+      args:
+        API_URL: http://backend:4000
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:3000:3000'
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  db:
