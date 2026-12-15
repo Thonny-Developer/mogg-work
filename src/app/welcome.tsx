@@ -1,0 +1,93 @@
+import { useEffect } from 'react';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { PillButton } from '@/components/Buttons';
+import { CompanyMark } from '@/components/CompanyMark';
+import { Icon } from '@/components/Icon';
+import { Txt } from '@/components/Txt';
+import { salaryRange } from '@/lib/format';
+import { useCompany, useStore, useVacancy } from '@/store';
+import { color, EASE_OUT, font, radius, space } from '@/theme';
+
+export default function Welcome() {
+  const { width, height } = useWindowDimensions();
+  const { top, bottom } = useSafeAreaInsets();
+  const finish = useStore((s) => s.finishOnboarding);
+  const vacancy = useVacancy('v1')!;
+  const company = useCompany(vacancy.companyId);
+  const reduced = useReducedMotion();
+
+  const word = useSharedValue(reduced ? 1 : 0);
+  const card = useSharedValue(reduced ? 1 : 0);
+  useEffect(() => {
+    word.set(withTiming(1, { duration: 700, easing: EASE_OUT }));
+    card.set(withDelay(220, withTiming(1, { duration: 520, easing: EASE_OUT })));
+  }, [word, card]);
+
+  const wordStyle = useAnimatedStyle(() => ({ transform: [{ translateX: (1 - word.get()) * width * 0.35 }] }));
+  const cardStyle = useAnimatedStyle(() => ({
+    opacity: card.get(),
+    transform: [{ translateY: (1 - card.get()) * 28 }, { scale: 0.96 + card.get() * 0.04 }],
+  }));
+  const tagStyle = useAnimatedStyle(() => ({
+    opacity: card.get(),
+    transform: [{ translateY: (1 - card.get()) * -20 }],
+  }));
+
+  const stageTop = top + (height - top) * 0.14;
+  const size = Math.min(width * 0.56, 260);
+
+  return (
+    <View style={styles.screen}>
+      <Animated.View
+        accessible
+        accessibilityRole="header"
+        accessibilityLabel="Headwork"
+        style={[styles.word, { top: stageTop + 88, left: -width * 0.07 }, wordStyle]}
+      >
+        <Txt
+          allowFontScaling={false}
+          numberOfLines={1}
+          style={{ fontFamily: font.heavy, fontSize: size, lineHeight: size * 1.2, letterSpacing: -size * 0.04, width: size * 6 }}
+        >
+          Headwork
+        </Txt>
+      </Animated.View>
+
+      <Animated.View style={[styles.card, { top: stageTop }, cardStyle]}>
+        <CompanyMark company={company} size={48} onSky />
+        <View style={styles.cardText}>
+          <Txt v="strong" c="white">{vacancy.title}</Txt>
+          <Txt v="strong" c="sky">{salaryRange(vacancy.from, vacancy.to)}</Txt>
+        </View>
+      </Animated.View>
+
+      <Animated.View style={[styles.tag, { top: stageTop + 88 + size * 1.02 }, tagStyle]}>
+        <Icon name="checkmark" size={18} c="sky" />
+        <Txt v="label" c="white">{vacancy.stack.join(', ')}</Txt>
+      </Animated.View>
+
+      <View style={[styles.footer, { paddingBottom: Math.max(bottom, space.l) + space.s }]}>
+        <Txt v="title">Работа по вашему стеку и зарплате</Txt>
+        <PillButton label="Начать" icon="arrow-forward" onPress={finish} />
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: color.sky, overflow: 'hidden' },
+  word: { position: 'absolute' },
+  card: {
+    position: 'absolute', right: space.gutter, width: 216, padding: space.l, gap: space.l, borderRadius: radius.card,
+    backgroundColor: 'rgba(48,78,84,0.95)', zIndex: 1,
+  },
+  cardText: { gap: 4 },
+  tag: {
+    position: 'absolute', left: space.gutter + 12, flexDirection: 'row', alignItems: 'center', gap: space.s, zIndex: 1,
+    backgroundColor: 'rgb(48,78,84)', borderRadius: radius.pill, paddingHorizontal: space.l, minHeight: 44,
+  },
+  footer: { marginTop: 'auto', paddingHorizontal: space.gutter, gap: space.xl },
+});
