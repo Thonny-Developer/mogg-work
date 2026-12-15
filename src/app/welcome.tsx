@@ -37,8 +37,8 @@ export default function Welcome() {
   }));
 
   const stageTop = top + (height - top) * 0.14;
-  const size = Math.min(width * 0.385, height * 0.22, 260);
-  const wordTop = stageTop + 112;
+  const size = Math.min((width - space.gutter * 2) / 2.65, height * 0.22, 260);
+  const wordTop = stageTop + 126;
   // На коротких экранах под названием нет места для подписи
   const roomy = height - (wordTop + size * 2) > 260;
 
