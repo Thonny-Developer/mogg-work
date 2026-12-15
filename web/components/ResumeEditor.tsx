@@ -1,0 +1,121 @@
+'use client';
+
+import Link from 'next/link';
+import { useEffect, useRef, useState } from 'react';
+import { IoAdd } from 'react-icons/io5';
+
+import { send } from '@/lib/client';
+import { resumeProgress, STACKS } from '@/lib/dict';
+import type { Experience, Resume } from '@/lib/types';
+
+import { Field } from './Field';
+import { Chip } from './Filters';
+import { ResumeSheet } from './ResumeSheet';
+import { Disc, Split } from './ui';
+
+type Save = 'saved' | 'saving' | 'failed';
+
+export function ResumeEditor({ initial, next }: { initial: Resume; next: string | null }) {
+  const [r, setR] = useState(initial);
+  const [save, setSave] = useState<Save>('saved');
+  const [attempt, setAttempt] = useState(0);
+  const last = useRef(initial);
+
+  // Запись через 0,7 с после последней правки
+  useEffect(() => {
+    if (r === last.current) return;
+    setSave('saving');
+    let stale = false;
+    const t = setTimeout(async () => {
+      try {
+        await send('PUT', '/me/resume', r);
+        last.current = r;
+        if (!stale) setSave('saved');
+      } catch {
+        if (!stale) setSave('failed');
+      }
+    }, 700);
+    return () => {
+      stale = true;
+      clearTimeout(t);
+    };
+  }, [r, attempt]);
+
+  useEffect(() => {
+    if (save === 'saved') return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [save]);
+
+  const set = (p: Partial<Resume>) => setR((x) => ({ ...x, ...p }));
+  const job = (id: string, p: Partial<Experience>) =>
+    setR((x) => ({ ...x, experience: x.experience.map((e) => (e.id === id ? { ...e, ...p } : e)) }));
+  const progress = resumeProgress(r);
+  const ready = !!(r.name.trim() && r.position.trim() && r.contact.trim());
+
+  return (
+    <Split
+      scroll
+      aside={
+        <form className="stack-l" onSubmit={(e) => e.preventDefault()}>
+          <div>
+            <h1 className="big">{progress}%</h1>
+            <p><strong>резюме заполнено</strong></p>
+            <div className="progress" aria-hidden><i style={{ transform: `translateX(${progress - 100}%)` }} /></div>
+            <p className="muted save" role="status">
+              {save === 'saved' ? 'Все правки сохранены' : save === 'saving' ? 'Сохраняем' : 'Не удалось сохранить. '}
+              {save === 'failed' && <button type="button" className="link" onClick={() => setAttempt((n) => n + 1)}>Повторить</button>}
+            </p>
+          </div>
+          <Field label="Имя и фамилия" autoComplete="name" maxLength={120} value={r.name} onText={(name) => set({ name })} />
+          <Field label="Желаемая должность" maxLength={120} placeholder="Например, тестировщик" value={r.position} onText={(position) => set({ position })} />
+          <Field label="Почта или телефон" maxLength={160} value={r.contact} onText={(contact) => set({ contact })} />
+          <div className="pair">
+            <Field label="Город" maxLength={80} value={r.city} onText={(city) => set({ city })} />
+            <Field label="Зарплата, тыс. ₸" inputMode="numeric" maxLength={5} value={r.salary} onText={(t) => set({ salary: t.replace(/\D/g, '') })} />
+          </div>
+          <section>
+            <h2>Навыки</h2>
+            <div className="chips wrap">
+              {STACKS.map((s) => (
+                <Chip key={s} label={s} on={r.skills.includes(s)} onClick={() => set({ skills: r.skills.includes(s) ? r.skills.filter((x) => x !== s) : [...r.skills, s] })} />
+              ))}
+            </div>
+          </section>
+          <Field area label="О себе" maxLength={2000} value={r.about} onText={(about) => set({ about })} />
+          <section>
+            <h2>Опыт</h2>
+            {r.experience.map((e, i) => (
+              <fieldset key={e.id} className="card pop">
+                <legend className="sr">Место работы {i + 1}</legend>
+                <Field label="Должность" maxLength={120} value={e.role} onText={(role) => job(e.id, { role })} />
+                <div className="pair">
+                  <Field label="Компания" maxLength={120} value={e.company} onText={(company) => job(e.id, { company })} />
+                  <Field label="Период" maxLength={60} placeholder="2023–2025" value={e.period} onText={(period) => job(e.id, { period })} />
+                </div>
+                <Field area label="Что сделали" maxLength={2000} value={e.details} onText={(details) => job(e.id, { details })} />
+                <button type="button" className="link" onClick={() => set({ experience: r.experience.filter((x) => x.id !== e.id) })}>Удалить место работы {i + 1}</button>
+              </fieldset>
+            ))}
+            {r.experience.length < 30 && (
+              <button
+                type="button" className="pill pill-white"
+                onClick={() => set({ experience: [...r.experience, { id: crypto.randomUUID?.() ?? `e${Date.now()}`, role: '', company: '', period: '', details: '' }] })}
+              >
+                Добавить место работы <Disc><IoAdd /></Disc>
+              </button>
+            )}
+          </section>
+          <Field area label="Образование" maxLength={1000} rows={2} value={r.education} onText={(education) => set({ education })} />
+        </form>
+      }
+    >
+      <div className="sticky">
+        <h2>Как увидит работодатель</h2>
+        <ResumeSheet resume={r} />
+        {next && ready && save === 'saved' && <Link href={next} className="pill pill-sky pop">Вернуться к вакансии <Disc /></Link>}
+      </div>
+    </Split>
+  );
+}
