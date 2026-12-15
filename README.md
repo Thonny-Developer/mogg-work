@@ -1,4 +1,4 @@
-# Headwork
+# Mogg Work
 
 Мобильное приложение для поиска работы в IT. Expo SDK 58, работает в Expo Go.
 

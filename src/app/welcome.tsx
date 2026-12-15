@@ -47,14 +47,14 @@ export default function Welcome() {
       <Animated.View
         accessible
         accessibilityRole="header"
-        accessibilityLabel="Headwork"
+        accessibilityLabel="Mogg Work"
         style={[styles.word, { top: wordTop, left: space.gutter - size * 0.07 }, wordStyle]}
       >
         <Txt
           allowFontScaling={false}
           style={{ fontFamily: font.heavy, fontSize: size, lineHeight: size * 0.92, letterSpacing: -size * 0.04 }}
         >
-          {'Head\nwork'}
+          {'Mogg\nWork'}
         </Txt>
       </Animated.View>
 

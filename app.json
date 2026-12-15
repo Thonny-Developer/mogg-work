@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "Headwork",
-    "slug": "headwork",
-    "scheme": "headwork",
+    "name": "Mogg Work",
+    "slug": "mogg-work",
+    "scheme": "mogg-work",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",

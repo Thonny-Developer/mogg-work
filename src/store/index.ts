@@ -92,7 +92,7 @@ export const useStore = create<State>()(
       unpublish: (id) => set((s) => ({ ownVacancies: s.ownVacancies.filter((v) => v.id !== id) })),
     }),
     {
-      name: 'headwork',
+      name: 'mogg-work',
       version: 1,
       storage: createJSONStorage(() => debouncedStorage),
       partialize: ({ onboarded, resume, applications, ownVacancies, ownCompany }) => ({
