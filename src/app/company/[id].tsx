@@ -38,9 +38,9 @@ export default function CompanyScreen() {
             </View>
             {!!company.about && <Txt style={styles.about}>{company.about}</Txt>}
             <View style={styles.facts}>
-              {!!company.people && <Fact value={company.people} label="сотрудников" />}
-              {!!company.founded && <Fact value={company.founded} label="год основания" />}
-              {!!company.city && <Fact value={company.city} label="главный офис" />}
+              {!!company.people && <Fact value={company.people} label="человек" />}
+              {!!company.founded && <Fact value={company.founded} label="основана" />}
+              {!!company.city && <Fact value={company.city} label="офис" />}
             </View>
           </View>
         </SkyTop>
@@ -71,7 +71,7 @@ function Fact({ value, label }: { value: string; label: string }) {
 
 const styles = StyleSheet.create({
   pad: { paddingHorizontal: space.gutter, alignItems: 'flex-start' },
-  head: { flexDirection: 'row', alignItems: 'flex-start', gap: space.l, marginTop: space.xl },
+  head: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'flex-start', gap: space.l, marginTop: space.xl },
   about: { marginTop: space.l },
   facts: { flexDirection: 'row', gap: space.s, marginTop: space.xl, alignSelf: 'stretch' },
   fact: {

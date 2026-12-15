@@ -42,13 +42,13 @@ export default function RootLayout() {
             contentStyle: { backgroundColor: color.sky },
           }}
         >
-          <Stack.Protected guard={onboarded} redirectTo="/welcome">
+          <Stack.Protected guard={onboarded} redirectTo="welcome">
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="vacancy/[id]" />
             <Stack.Screen name="company/[id]" />
-            <Stack.Screen name="employer/new" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="employer/new" options={{ presentation: 'fullScreenModal' }} />
           </Stack.Protected>
-          <Stack.Protected guard={!onboarded} redirectTo="/">
+          <Stack.Protected guard={!onboarded} redirectTo="(tabs)">
             <Stack.Screen name="welcome" options={{ animation: 'fade' }} />
           </Stack.Protected>
         </Stack>

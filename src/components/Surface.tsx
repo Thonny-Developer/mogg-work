@@ -32,8 +32,8 @@ export function SheetEdge() {
   return (
     <View style={styles.edgeWrap}>
       <View style={styles.edge}>
-        <Svg width={112} height={11} viewBox="0 0 112 11" style={styles.notch}>
-          <Path d="M0 0C22 0 34 11 56 11S90 0 112 0Z" fill={color.sky} />
+        <Svg width={112} height={12} viewBox="0 0 112 12" style={styles.notch}>
+          <Path d="M0 0H112V1C90 1 78 12 56 12S22 1 0 1Z" fill={color.sky} />
         </Svg>
       </View>
     </View>
@@ -45,10 +45,11 @@ const styles = StyleSheet.create({
   status: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: color.sky },
   sky: { backgroundColor: color.sky, paddingBottom: space.xl },
   overscroll: { position: 'absolute', left: 0, right: 0, top: -800, height: 801, backgroundColor: color.sky },
-  edgeWrap: { backgroundColor: color.sky },
+  // Нахлёст в 1 px убирает просвет на стыке при дробной плотности экрана
+  edgeWrap: { backgroundColor: color.sky, marginTop: -1, height: radius.sheet },
   edge: {
-    height: radius.sheet, backgroundColor: color.ink, alignItems: 'center',
+    height: radius.sheet + 1, backgroundColor: color.ink, alignItems: 'center',
     borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet,
   },
-  notch: { marginTop: -0.5 },
+  notch: { marginTop: -1 },
 });

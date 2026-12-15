@@ -1,7 +1,7 @@
 import type { StyleProp, ViewStyle } from 'react-native';
 import { StyleSheet, View } from 'react-native';
 
-import { color, radius, space } from '@/theme';
+import { color, radius } from '@/theme';
 
 import { Icon, type IconName } from './Icon';
 import { Press } from './Press';
@@ -57,11 +57,11 @@ export function TextButton({ label, onPress, c = 'ink' }: TextButtonProps) {
 
 const styles = StyleSheet.create({
   pill: {
-    minHeight: 60, borderRadius: radius.pill, paddingLeft: space.xl, paddingRight: 6, paddingVertical: 6,
-    flexDirection: 'row', alignItems: 'center', gap: space.m,
+    minHeight: 56, borderRadius: radius.pill, paddingLeft: 20, paddingRight: 6, paddingVertical: 6,
+    flexDirection: 'row', alignItems: 'center', gap: 4,
   },
   pillText: { flex: 1 },
-  disc: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  disc: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   round: {
     width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: color.skyDeep,
   },

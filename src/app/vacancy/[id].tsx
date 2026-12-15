@@ -75,7 +75,7 @@ export default function VacancyScreen() {
             <View style={styles.tags}>
               {vacancy.stack.map((s) => <SkillTag key={s} label={s} matched={skills.includes(s)} />)}
             </View>
-            {skills.length > 0 && (
+            {skills.length > 0 && vacancy.companyId !== OWN_COMPANY_ID && (
               <Txt v="small" c="skyText" style={{ marginTop: space.s }}>
                 {matched ? `В вашем резюме есть ${matched} из ${vacancy.stack.length}` : 'Этих навыков пока нет в вашем резюме'}
               </Txt>

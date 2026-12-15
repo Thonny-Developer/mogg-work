@@ -36,7 +36,7 @@ export default function NewVacancy() {
   // Ошибки видны после первой попытки и исчезают по мере исправления
   const errors: FormErrors = tried ? validate(form) : {};
   const patch = (p: Partial<VacancyForm>) => setForm((f) => ({ ...f, ...p }));
-  const place = (...keys: (keyof VacancyForm)[]) => (e: LayoutChangeEvent) => {
+  const place = (e: LayoutChangeEvent, ...keys: (keyof VacancyForm)[]) => {
     for (const k of keys) tops.current[k] = e.nativeEvent.layout.y;
   };
 
@@ -79,24 +79,24 @@ export default function NewVacancy() {
           </SkyTop>
         </View>
 
-        <View onLayout={place('company')}>
+        <View onLayout={(e) => place(e, 'company')}>
           <Field label="Компания" value={form.company} onChangeText={(company) => patch({ company })} error={errors.company} />
         </View>
-        <View onLayout={place('title')}>
+        <View onLayout={(e) => place(e, 'title')}>
           <Field label="Должность" value={form.title} onChangeText={(title) => patch({ title })} error={errors.title} placeholder="Например, iOS-разработчик" />
         </View>
-        <View style={styles.pair} onLayout={place('from', 'to')}>
+        <View style={styles.pair} onLayout={(e) => place(e, 'from', 'to')}>
           <Field flex label="От, тыс. ₸" inputMode="numeric" maxLength={5} value={form.from} onChangeText={(t) => patch({ from: digits(t) })} error={errors.from} />
           <Field flex label="До, тыс. ₸" inputMode="numeric" maxLength={5} value={form.to} onChangeText={(t) => patch({ to: digits(t) })} error={errors.to} />
         </View>
-        <View onLayout={place('city')}>
+        <View onLayout={(e) => place(e, 'city')}>
           <Field label="Город" value={form.city} onChangeText={(city) => patch({ city })} error={errors.city} />
         </View>
 
         <Choice<Format> label="Где работать" options={FORMATS} value={form.format} onChange={(format) => patch({ format })} />
         <Choice<Level> label="Уровень" options={LEVELS} value={form.level} onChange={(level) => patch({ level })} />
 
-        <View style={styles.choice} onLayout={place('stack')}>
+        <View style={styles.choice} onLayout={(e) => place(e, 'stack')}>
           <Txt v="label">Стек</Txt>
           <View style={styles.chips}>
             {STACKS.map((s) => (
@@ -118,7 +118,7 @@ export default function NewVacancy() {
           )}
         </View>
 
-        <View onLayout={place('about')}>
+        <View onLayout={(e) => place(e, 'about')}>
           <Field label="О работе" value={form.about} onChangeText={(about) => patch({ about })} error={errors.about} multiline maxLength={800} />
         </View>
         <Field label="Что делать" hint="Каждая задача с новой строки" value={form.tasks} onChangeText={(tasks) => patch({ tasks })} multiline />

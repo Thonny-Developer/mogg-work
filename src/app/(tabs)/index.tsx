@@ -94,7 +94,7 @@ export default function Home() {
           <View style={styles.actions}>
             <PillButton label="Найти" icon="arrow-forward" outer={styles.flex} onPress={() => router.navigate('/search')} />
             <PillButton
-              label={`Резюме ${resumeProgress(resume)}%`} icon="create" outer={styles.flex} onPress={() => router.navigate('/resume')}
+              label="Резюме" hint={`Заполнено на ${resumeProgress(resume)}%`} icon="create" outer={styles.flex} onPress={() => router.navigate('/resume')}
             />
           </View>
         </SkyTop>

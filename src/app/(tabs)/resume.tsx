@@ -30,7 +30,7 @@ export default function ResumeScreen() {
           <View style={styles.pad}>
             <View accessible accessibilityRole="header">
               <Txt v="display">{progress}%</Txt>
-              <Txt v="strong">{progress === 100 ? 'резюме заполнено' : 'резюме готово, сохраняется само'}</Txt>
+              <Txt v="strong">резюме заполнено, правки сохраняются сами</Txt>
             </View>
             <View
               style={styles.progress}

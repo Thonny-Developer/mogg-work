@@ -37,7 +37,10 @@ export default function Welcome() {
   }));
 
   const stageTop = top + (height - top) * 0.14;
-  const size = Math.min(width * 0.56, 260);
+  const size = Math.min(width * 0.385, height * 0.22, 260);
+  const wordTop = stageTop + 112;
+  // На коротких экранах под названием нет места для подписи
+  const roomy = height - (wordTop + size * 2) > 260;
 
   return (
     <View style={styles.screen}>
@@ -45,14 +48,13 @@ export default function Welcome() {
         accessible
         accessibilityRole="header"
         accessibilityLabel="Headwork"
-        style={[styles.word, { top: stageTop + 88, left: -width * 0.07 }, wordStyle]}
+        style={[styles.word, { top: wordTop, left: space.gutter - size * 0.07 }, wordStyle]}
       >
         <Txt
           allowFontScaling={false}
-          numberOfLines={1}
-          style={{ fontFamily: font.heavy, fontSize: size, lineHeight: size * 1.2, letterSpacing: -size * 0.04, width: size * 6 }}
+          style={{ fontFamily: font.heavy, fontSize: size, lineHeight: size * 0.92, letterSpacing: -size * 0.04 }}
         >
-          Headwork
+          {'Head\nwork'}
         </Txt>
       </Animated.View>
 
@@ -64,10 +66,10 @@ export default function Welcome() {
         </View>
       </Animated.View>
 
-      <Animated.View style={[styles.tag, { top: stageTop + 88 + size * 1.02 }, tagStyle]}>
+      {roomy && <Animated.View style={[styles.tag, { top: wordTop + size * 2 }, tagStyle]}>
         <Icon name="checkmark" size={18} c="sky" />
         <Txt v="label" c="white">{vacancy.stack.join(', ')}</Txt>
-      </Animated.View>
+      </Animated.View>}
 
       <View style={[styles.footer, { paddingBottom: Math.max(bottom, space.l) + space.s }]}>
         <Txt v="title">Работа по вашему стеку и зарплате</Txt>
@@ -86,7 +88,7 @@ const styles = StyleSheet.create({
   },
   cardText: { gap: 4 },
   tag: {
-    position: 'absolute', left: space.gutter + 12, flexDirection: 'row', alignItems: 'center', gap: space.s, zIndex: 1,
+    position: 'absolute', right: space.gutter, flexDirection: 'row', alignItems: 'center', gap: space.s, zIndex: 1,
     backgroundColor: 'rgb(48,78,84)', borderRadius: radius.pill, paddingHorizontal: space.l, minHeight: 44,
   },
   footer: { marginTop: 'auto', paddingHorizontal: space.gutter, gap: space.xl },
