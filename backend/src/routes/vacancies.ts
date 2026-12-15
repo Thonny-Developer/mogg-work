@@ -1,0 +1,83 @@
+import type { FastifyInstance } from 'fastify';
+
+import { findUser } from '../auth.ts';
+import type { Sql } from '../db.ts';
+import { notFound, parse } from '../errors.ts';
+import { Uuid, VacancyQuery } from '../schemas.ts';
+
+/** Гистограмма зарплат: 12 ступеней по 200 тыс., первая начинается с 200 */
+const STEPS = 12;
+
+export const companyJson = (sql: Sql) =>
+  sql`json_build_object('id', c.id, 'name', c.name, 'field', c.field, 'city', c.city, 'color', c.color, 'mark', c.mark)`;
+
+/** Поля для списка. Описание и задачи отдаёт только страница вакансии. */
+export const listColumns = (sql: Sql) => sql`
+  v.id, v.title, v.salary_from as "from", v.salary_to as "to", v.city, v.format, v.level, v.stack,
+  floor(extract(epoch from v.posted_at) * 1000)::float8 as "postedAt", v.closed_at is not null as closed,
+  ${companyJson(sql)} as company`;
+
+export function vacancyRoutes(app: FastifyInstance, sql: Sql) {
+  app.get('/vacancies', async (req) => {
+    const f = parse(VacancyQuery, req.query);
+    const words = f.q.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
+
+    const base = sql`
+      v.closed_at is null
+      ${f.remote ? sql`and v.format = 'remote'` : sql``}
+      ${f.company ? sql`and v.company_id = ${f.company}` : sql``}
+      ${f.stack.length ? sql`and v.stack && ${f.stack}::text[]` : sql``}
+      ${words.reduce((rest, w) => sql`${rest} and v.search like ${`%${w.replace(/[\\%_]/g, '\\$&')}%`}`, sql``)}`;
+
+    const [items, buckets] = await Promise.all([
+      sql`
+        select ${listColumns(sql)}
+        from vacancies v join companies c on c.id = v.company_id
+        where ${base} and v.salary_to >= ${f.min}
+        order by
+          ${f.stack.length ? sql`cardinality(array(select unnest(v.stack) intersect select unnest(${f.stack}::text[]))) desc,` : sql``}
+          v.posted_at desc, v.id
+        limit ${f.limit} offset ${f.offset}`,
+      sql<{ bucket: number; count: number; fit: number }[]>`
+        select least(${STEPS - 1}::int, greatest(0, (v.salary_to - 200) / 200)) as bucket,
+               count(*)::int as count, (count(*) filter (where v.salary_to >= ${f.min}))::int as fit
+        from vacancies v where ${base} group by 1`,
+    ]);
+
+    const histogram = new Array<number>(STEPS).fill(0);
+    let total = 0;
+    for (const b of buckets) {
+      histogram[b.bucket] = b.count;
+      total += b.fit;
+    }
+    return { items, total, histogram };
+  });
+
+  app.get('/stacks', async () => ({
+    items: await sql`
+      select s.name, count(*)::int as count, max(v.salary_to) as top
+      from vacancies v cross join lateral unnest(v.stack) as s(name)
+      where v.closed_at is null group by s.name order by count desc, s.name`,
+  }));
+
+  app.get<{ Params: { id: string } }>('/vacancies/:id', async (req) => {
+    const id = parse(Uuid, req.params.id);
+    const user = await findUser(sql, req);
+    const [vacancy] = await sql`
+      select ${listColumns(sql)}, v.about, v.tasks, v.needs,
+        c.owner_id is not distinct from ${user?.id ?? null}::uuid as mine,
+        (select json_build_object('id', a.id, 'status', a.status, 'at', floor(extract(epoch from a.created_at) * 1000)::float8)
+         from applications a where a.vacancy_id = v.id and a.user_id = ${user?.id ?? null}::uuid) as application
+      from vacancies v join companies c on c.id = v.company_id where v.id = ${id}`;
+    if (!vacancy) throw notFound('Такой вакансии нет');
+    return vacancy;
+  });
+
+  app.get<{ Params: { id: string } }>('/companies/:id', async (req) => {
+    const id = parse(Uuid, req.params.id);
+    const [company] = await sql`
+      select id, name, field, city, people, founded, about, color, mark from companies where id = ${id}`;
+    if (!company) throw notFound('Такой компании нет');
+    return company;
+  });
+}

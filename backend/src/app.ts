@@ -1,0 +1,57 @@
+import compress from '@fastify/compress';
+import cookie from '@fastify/cookie';
+import rateLimit from '@fastify/rate-limit';
+import Fastify, { type FastifyError } from 'fastify';
+
+import { config } from './config.ts';
+import type { Sql } from './db.ts';
+import { ApiError } from './errors.ts';
+import { authRoutes } from './routes/auth.ts';
+import { employerRoutes } from './routes/employer.ts';
+import { seekerRoutes } from './routes/seeker.ts';
+import { vacancyRoutes } from './routes/vacancies.ts';
+
+export async function buildApp(sql: Sql) {
+  const app = Fastify({
+    logger: { level: config.logLevel, redact: ['req.headers.authorization', 'req.headers.cookie'] },
+    // Адрес клиента берём из заголовка только от соседей по внутренней сети (сайт, прокси)
+    trustProxy: ['loopback', 'linklocal', 'uniquelocal'],
+    bodyLimit: 256 * 1024,
+  });
+
+  app.setErrorHandler<FastifyError>((err, req, reply) => {
+    if (err instanceof ApiError) {
+      return reply.code(err.statusCode).send({ code: err.code, message: err.message, fields: err.fields });
+    }
+    const status = err.statusCode ?? 500;
+    if (status === 429) return reply.code(429).send({ code: 'too_many', message: 'Слишком много попыток. Подождите минуту.' });
+    if (status < 500) return reply.code(status).send({ code: 'bad_request', message: 'Запрос составлен неверно' });
+    req.log.error(err);
+    return reply.code(500).send({ code: 'server', message: 'Сбой на сервере. Попробуйте ещё раз.' });
+  });
+  app.setNotFoundHandler((_, reply) => reply.code(404).send({ code: 'not_found', message: 'Такого адреса нет' }));
+
+  await app.register(compress, { threshold: 1024 });
+  await app.register(cookie);
+  await app.register(rateLimit, { global: false });
+
+  app.addHook('onSend', async (_, reply) => {
+    reply.header('cache-control', 'no-store').header('x-content-type-options', 'nosniff');
+  });
+
+  await app.register(
+    async (api) => {
+      api.get('/health', { logLevel: 'silent' }, async () => {
+        await sql`select 1`;
+        return { ok: true };
+      });
+      authRoutes(api, sql);
+      vacancyRoutes(api, sql);
+      seekerRoutes(api, sql);
+      employerRoutes(api, sql);
+    },
+    { prefix: '/api' },
+  );
+
+  return app;
+}
