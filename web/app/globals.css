@@ -423,3 +423,14 @@ strong { font-weight: 600; }
 a.chip { display: inline-flex; align-items: center; }
 .people .person .tag-on svg { color: var(--ink); }
 .inline { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+
+/* Статистика вакансии */
+.stats { display: grid; gap: 14px; }
+.stats .cells div { min-height: 96px; }
+.views { display: grid; gap: 8px; }
+.views .bars { --bars: 88px; gap: 4px; }
+.views .bar { --r: 6px; }
+.funnel { display: grid; gap: 4px; }
+.funnel li { position: relative; display: flex; justify-content: space-between; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 12px; overflow: hidden; background: rgb(255 255 255 / 0.38); font-size: 15px; font-weight: 600; }
+.funnel li > * { position: relative; z-index: 1; }
+.funnel i { position: absolute; inset: 0; z-index: 0; background: var(--white); transform-origin: left; transform: scaleX(var(--w)); transition: transform 0.5s var(--out); }

@@ -38,7 +38,7 @@ export default async function Hire() {
                 key={v.id} vacancy={v} href={`/hire/${v.id}`}
                 extra={
                   <span className="row-note">
-                    {v.company.name}, {v.applications} {plural(v.applications, 'отклик', 'отклика', 'откликов')}
+                    {v.views} {plural(v.views, 'просмотр', 'просмотра', 'просмотров')}, {v.applications} {plural(v.applications, 'отклик', 'отклика', 'откликов')}
                     {v.fresh > 0 && <b className="fresh">{v.fresh} {plural(v.fresh, 'новый', 'новых', 'новых')}</b>}
                     {v.unread > 0 && <b className="fresh">{v.unread} {plural(v.unread, 'сообщение', 'сообщения', 'сообщений')}</b>}
                   </span>
