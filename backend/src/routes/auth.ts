@@ -7,6 +7,7 @@ import type { Sql } from '../db.ts';
 import { ApiError, parse } from '../errors.ts';
 import { LEGAL_VERSION } from '../legal.ts';
 import { CODE_MINUTES, codeLetter, type Mailer } from '../mail.ts';
+import type { TelegramBot } from '../telegram.ts';
 import { Credentials, Forgot, Notifications, PasswordReset, Registration, Ticket, Unsubscribe, Verification } from '../schemas.ts';
 
 // Подбор пароля: не больше десяти попыток в минуту с одного адреса
@@ -28,7 +29,7 @@ function checkPace(sends: number, wait: number) {
   if (sends >= MAX_SENDS) throw new ApiError(429, 'too_many_codes', 'Слишком много писем на этот адрес. Попробуйте через час.');
 }
 
-export function authRoutes(app: FastifyInstance, sql: Sql, mailer: Mailer | null) {
+export function authRoutes(app: FastifyInstance, sql: Sql, mailer: Mailer | null, telegram: TelegramBot) {
   /** Отправляет код. Без SMTP пишет его в журнал, чтобы сервис можно было запустить у себя. */
   async function sendCode(log: FastifyBaseLogger, email: string, code: string, purpose: 'signup' | 'reset' = 'signup') {
     if (!mailer) return log.warn({ email, code }, 'SMTP не настроен, код только в журнале');
@@ -206,6 +207,28 @@ export function authRoutes(app: FastifyInstance, sql: Sql, mailer: Mailer | null
     });
     const token = await openSession(sql, reply, user!.id);
     return { user: { ...user!, admin: isAdmin(user!.email) }, ...(isApp(req) && { token }) };
+  });
+
+  /** Telegram: включён ли бот на сервере и привязан ли чат */
+  app.get('/me/telegram', async (req) => {
+    const user = await requireUser(sql, req);
+    const [row] = await sql<{ linked: boolean }[]>`select telegram_chat_id is not null as linked from users where id = ${user.id}`;
+    return { enabled: telegram.ready, linked: !!row?.linked };
+  });
+
+  /** Ссылка на бота с одноразовым кодом. Код живёт 15 минут. */
+  app.post('/me/telegram/link', limit, async (req) => {
+    const user = await requireUser(sql, req);
+    const token = randomUUID();
+    if (!telegram.ready) throw new ApiError(503, 'telegram_off', 'Уведомления в Telegram на этом сервере не настроены');
+    await sql`update users set telegram_link_token = ${token}, telegram_link_expires = now() + interval '15 minutes' where id = ${user.id}`;
+    return { url: telegram.linkUrl(token) };
+  });
+
+  app.delete('/me/telegram', limit, async (req, reply) => {
+    const user = await requireUser(sql, req);
+    await sql`update users set telegram_chat_id = null, telegram_link_token = null where id = ${user.id}`;
+    return reply.code(204).send();
   });
 
   app.get('/me/notifications', async (req) => {

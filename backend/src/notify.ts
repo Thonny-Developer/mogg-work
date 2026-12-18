@@ -3,7 +3,8 @@ import type { FastifyBaseLogger } from 'fastify';
 import { config } from './config.ts';
 import type { Sql } from './db.ts';
 import { almaty, interviewIcs } from './ics.ts';
-import { type Letter, type Mailer, noticeLetter } from './mail.ts';
+import { type Letter, type Mailer, type Notice, noticeLetter } from './mail.ts';
+import type { TelegramBot } from './telegram.ts';
 
 /** Повторное письмо о переписке не раньше, чем через столько минут после прошлого сообщения того же автора */
 const QUIET_MINUTES = 10;
@@ -24,7 +25,7 @@ const pay = (from: number, to: number) => `${from}–${to} тыс. ₸`;
  * Письма уходят в фоне: ответ человеку не ждёт почту и не ломается, если она недоступна.
  * idle() нужен тестам, чтобы дождаться отправки.
  */
-export function notifier(sql: Sql, mailer: Mailer | null, log: FastifyBaseLogger) {
+export function notifier(sql: Sql, mailer: Mailer | null, log: FastifyBaseLogger, telegram: TelegramBot | null = null) {
   const pending = new Set<Promise<void>>();
 
   const run = (what: string, job: () => Promise<void>) => {
@@ -37,6 +38,12 @@ export function notifier(sql: Sql, mailer: Mailer | null, log: FastifyBaseLogger
   const deliver = async (to: string, letter: Letter) => {
     if (!mailer) return log.info({ to, subject: letter.subject }, 'SMTP не настроен, письмо только в журнале');
     await mailer(to, letter);
+  };
+
+  /** Письмо и, если привязан, Telegram. Одно не ждёт другого и не ломает его. */
+  const notice = async (to: string, n: Notice) => {
+    const results = await Promise.allSettled([deliver(to, noticeLetter(n)), telegram?.notify(to, n)]);
+    for (const r of results) if (r.status === 'rejected') log.error({ err: r.reason }, 'уведомление не отправлено');
   };
 
   type Thread = { email: string; title: string; company: string; vacancy_id: string; token: string; wants: boolean };
@@ -56,7 +63,7 @@ export function notifier(sql: Sql, mailer: Mailer | null, log: FastifyBaseLogger
           where a.id = ${applicationId}`;
         if (!a?.wants) return;
         const interview = status === 'interview';
-        await deliver(a.email, noticeLetter({
+        await notice(a.email, {
           subject: invited
             ? `${a.company} приглашает вас: ${a.title}`
             : interview ? `Приглашение на интервью: ${a.title}` : `Ответ по отклику: ${a.title}`,
@@ -70,7 +77,7 @@ export function notifier(sql: Sql, mailer: Mailer | null, log: FastifyBaseLogger
           action: { label: 'Открыть переписку', url: url(`/chat/${applicationId}`) },
           footer: 'Письмо пришло, потому что у вас есть отклик на Mogg Work. Ответить можно в переписке на сайте.',
           unsubscribe: unsubscribe(a.token, 'status'),
-        }));
+        });
       });
     },
 
@@ -94,7 +101,7 @@ export function notifier(sql: Sql, mailer: Mailer | null, log: FastifyBaseLogger
           where m.id = ${messageId}`;
         if (!m?.quiet || !m.wants) return;
         const from = m.to_employer ? m.name : m.company;
-        await deliver(m.email, noticeLetter({
+        await notice(m.email, {
           subject: `${from}: новое сообщение по вакансии «${m.title}»`,
           title: `Сообщение от ${from}`,
           lead: `Переписка по вакансии «${m.title}».`,
@@ -102,7 +109,7 @@ export function notifier(sql: Sql, mailer: Mailer | null, log: FastifyBaseLogger
           action: { label: 'Ответить', url: url(`/chat/${m.application_id}`) },
           footer: `Следующие сообщения в течение ${QUIET_MINUTES} минут придут без письма.`,
           unsubscribe: unsubscribe(m.token, 'messages'),
-        }));
+        });
       });
     },
 
@@ -116,7 +123,7 @@ export function notifier(sql: Sql, mailer: Mailer | null, log: FastifyBaseLogger
         if (!a?.wants) return;
         const slots = await sql<{ starts_at: Date; minutes: number; place: string }[]>`
           select starts_at, minutes, place from interview_slots where application_id = ${applicationId} order by starts_at`;
-        await deliver(a.email, noticeLetter({
+        await notice(a.email, {
           subject: `${a.company} предлагает время интервью: ${a.title}`,
           title: 'Выберите время интервью',
           lead: `${a.company} предлагает ${slots.length > 1 ? 'несколько вариантов' : 'время'} для разговора о вакансии «${a.title}». Время по Алматы.`,
@@ -124,7 +131,7 @@ export function notifier(sql: Sql, mailer: Mailer | null, log: FastifyBaseLogger
           action: { label: 'Выбрать время', url: url(`/chat/${applicationId}`) },
           footer: 'Выберите вариант в переписке на сайте, и работодатель сразу его увидит.',
           unsubscribe: unsubscribe(a.token, 'status'),
-        }));
+        });
       });
     },
 
@@ -152,24 +159,24 @@ export function notifier(sql: Sql, mailer: Mailer | null, log: FastifyBaseLogger
         }];
         const quote = [when, ...(x.place ? [`Где: ${x.place}`] : [])].join('\n');
         if (x.seeker_wants) {
-          await deliver(x.seeker, noticeLetter({
+          await notice(x.seeker, {
             subject: `Интервью ${almaty(x.starts_at)}: ${x.title}`,
             title: 'Интервью назначено',
             lead: `${x.company}, вакансия «${x.title}». Время по Алматы, событие для календаря во вложении.`,
             quote, action: { label: 'Открыть переписку', url: chat },
             footer: 'Если планы изменятся, напишите работодателю в переписке.',
             unsubscribe: unsubscribe(x.seeker_token, 'status'), attachments: ics(`Интервью: ${x.title}, ${x.company}`),
-          }));
+          });
         }
         if (x.owner_wants) {
-          await deliver(x.owner, noticeLetter({
+          await notice(x.owner, {
             subject: `${x.name} выбрал время интервью: ${almaty(x.starts_at)}`,
             title: 'Кандидат выбрал время',
             lead: `${x.name}, вакансия «${x.title}». Время по Алматы, событие для календаря во вложении.`,
             quote, action: { label: 'Открыть переписку', url: chat },
             footer: 'Если время не подходит, предложите новые варианты в переписке.',
             unsubscribe: unsubscribe(x.owner_token, 'status'), attachments: ics(`Интервью: ${x.name}, ${x.title}`),
-          }));
+          });
         }
       });
     },
@@ -189,7 +196,7 @@ export function notifier(sql: Sql, mailer: Mailer | null, log: FastifyBaseLogger
           where v.id = ${vacancyId} and v.closed_at is null
           limit 5000`;
         for (const r of rows) {
-          await deliver(r.email, noticeLetter({
+          await notice(r.email, {
             subject: `Новая вакансия по вашему поиску: ${r.title}`,
             title: 'Появилась подходящая вакансия',
             lead: 'Она подходит под поиск, который вы сохранили.',
@@ -197,7 +204,7 @@ export function notifier(sql: Sql, mailer: Mailer | null, log: FastifyBaseLogger
             action: { label: 'Все сохранённые поиски', url: url('/saved') },
             footer: 'Письмо пришло, потому что вы сохранили поиск на Mogg Work.',
             unsubscribe: unsubscribe(r.token, 'searches'),
-          }));
+          });
         }
       });
     },

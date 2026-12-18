@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 
 import { AvatarPicker } from '@/components/AvatarPicker';
 import { NotificationSettings } from '@/components/NotificationSettings';
+import { TelegramSettings } from '@/components/TelegramSettings';
 import { Split } from '@/components/ui';
 import { getUser, load } from '@/lib/server';
 
@@ -12,7 +13,10 @@ export const metadata: Metadata = { title: 'Профиль' };
 export default async function AccountPage() {
   const user = await getUser();
   if (!user) redirect('/login?next=/account');
-  const notify = await load<{ status: boolean; messages: boolean; searches: boolean }>('/me/notifications', '/account');
+  const [notify, telegram] = await Promise.all([
+    load<{ status: boolean; messages: boolean; searches: boolean }>('/me/notifications', '/account'),
+    load<{ enabled: boolean; linked: boolean }>('/me/telegram', '/account'),
+  ]);
   return (
     <Split
       aside={
@@ -21,6 +25,7 @@ export default async function AccountPage() {
           <AvatarPicker initial={user.avatar} name={user.email} />
           <p className="muted">Фото видят работодатели в откликах и в каталоге, а соискатели в переписке с вами.</p>
           <NotificationSettings initial={notify} />
+          <TelegramSettings initial={telegram} />
         </div>
       }
     >

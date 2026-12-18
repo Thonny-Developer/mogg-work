@@ -34,6 +34,7 @@ services:
       LEGAL_OPERATOR: ${LEGAL_OPERATOR:-}
       LEGAL_CONTACT: ${LEGAL_CONTACT:-}
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
     ports:
       # Для разработки и тестов: наружу сервера порт не открыт

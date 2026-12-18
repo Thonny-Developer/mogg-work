@@ -79,7 +79,7 @@ export function codeLetter(code: string, purpose: 'signup' | 'reset' = 'signup')
 const escape = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
-type Notice = {
+export type Notice = {
   subject: string;
   title: string;
   /** Короткая строка под заголовком, она же видна в списке писем */

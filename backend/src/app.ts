@@ -18,14 +18,20 @@ import { reviewRoutes } from './routes/reviews.ts';
 import { seekerRoutes } from './routes/seeker.ts';
 import { threadRoutes } from './routes/threads.ts';
 import { vacancyRoutes } from './routes/vacancies.ts';
+import { httpTelegram, type TelegramApi, type TelegramBot, telegramBot } from './telegram.ts';
 
 declare module 'fastify' {
   interface FastifyInstance {
     notices: Notifier;
+    telegram: TelegramBot;
   }
 }
 
-export async function buildApp(sql: Sql, mailer: Mailer | null = smtpMailer()) {
+export async function buildApp(
+  sql: Sql,
+  mailer: Mailer | null = smtpMailer(),
+  telegramApi: TelegramApi | null = config.telegramToken ? httpTelegram(config.telegramToken) : null,
+) {
   const app = Fastify({
     logger: { level: config.logLevel, redact: ['req.headers.authorization', 'req.headers.cookie'] },
     // Адрес клиента берём из заголовка только от соседей по внутренней сети (сайт, прокси)
@@ -33,10 +39,15 @@ export async function buildApp(sql: Sql, mailer: Mailer | null = smtpMailer()) {
     bodyLimit: 256 * 1024,
   });
 
-  const notices = notifier(sql, mailer, app.log);
+  const telegram = telegramBot(sql, telegramApi, app.log);
+  app.decorate('telegram', telegram);
+  const notices = notifier(sql, mailer, app.log, telegram);
   app.decorate('notices', notices);
   // Письма, начатые перед остановкой, успевают уйти
-  app.addHook('onClose', () => notices.idle());
+  app.addHook('onClose', async () => {
+    await telegram.stop();
+    await notices.idle();
+  });
 
   app.setErrorHandler<FastifyError>((err, req, reply) => {
     if (err instanceof ApiError) {
@@ -67,7 +78,7 @@ export async function buildApp(sql: Sql, mailer: Mailer | null = smtpMailer()) {
       });
       api.get('/legal/privacy', async () => LEGAL.privacy);
       api.get('/legal/terms', async () => LEGAL.terms);
-      authRoutes(api, sql, mailer);
+      authRoutes(api, sql, mailer, telegram);
       vacancyRoutes(api, sql);
       seekerRoutes(api, sql, notices);
       employerRoutes(api, sql, notices);

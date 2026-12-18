@@ -15,6 +15,19 @@ const sql = connect(url);
 const letters: { to: string; code: string }[] = [];
 const notices: { to: string; subject: string; text: string; unsubscribe?: string }[] = [];
 let mailDown = false;
+// Поддельный Bot API: запоминает отправленное, на 403 имитирует заблокированного бота
+const tg: { chat: number | string; text: string; button?: string }[] = [];
+let tgBlocked = false;
+const { TelegramError } = await import('../src/telegram.ts');
+const telegramApi = async (method: string, body: Record<string, unknown>) => {
+  if (method === 'getMe') return { username: 'mogg_test_bot' };
+  if (method === 'sendMessage') {
+    if (tgBlocked) throw new TelegramError(403, 'Forbidden: bot was blocked by the user');
+    const kb = body.reply_markup as { inline_keyboard: { url: string }[][] } | undefined;
+    tg.push({ chat: body.chat_id as number, text: body.text as string, button: kb?.inline_keyboard[0]?.[0]?.url });
+  }
+  return true;
+};
 const app = await buildApp(sql, async (to, letter) => {
   if (mailDown) throw new Error('SMTP недоступен');
   if (!/^\d{6} /.test(letter.subject)) {
@@ -25,7 +38,8 @@ const app = await buildApp(sql, async (to, letter) => {
   const code = letter.subject.slice(0, 6);
   assert.ok(letter.html.includes(code) && letter.text.includes(code));
   letters.push({ to, code });
-});
+}, telegramApi);
+await app.telegram.start({ poll: false });
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 let ip = 1;
@@ -46,7 +60,7 @@ const login = async (email: string) => (await call('POST', '/auth/login', { emai
 
 before(async () => {
   await sql.unsafe('drop schema public cascade; create schema public');
-  assert.deepEqual(await migrate(sql), ['001_init.sql', '002_signups.sql', '003_features.sql', '004_profile.sql', '005_account.sql', '006_moderation.sql', '007_reviews.sql']);
+  assert.deepEqual(await migrate(sql), ['001_init.sql', '002_signups.sql', '003_features.sql', '004_profile.sql', '005_account.sql', '006_moderation.sql', '007_reviews.sql', '008_telegram.sql']);
   assert.deepEqual(await migrate(sql), []);
   assert.equal(await seed(sql, 'demo-pass-1'), true);
   assert.equal(await seed(sql, 'demo-pass-1'), false);
@@ -605,4 +619,57 @@ test('отзывы о компании только после интервью'
   await call('POST', '/admin/reports/resolve', { kind: 'review', target: review, action: 'hide' }, mod);
   assert.equal((await call('GET', `/companies/${company}/reviews`)).body.count, 0);
   assert.equal((await call('PUT', `/companies/${company}/reviews`, good, seeker)).status, 403);
+});
+
+test('уведомления в Telegram', async () => {
+  ip++;
+  const seeker = (await signup('tg@mail.kz')).body.token;
+  const employer = (await signup('tg-boss@mail.kz')).body.token;
+  assert.deepEqual((await call('GET', '/me/telegram', undefined, seeker)).body, { enabled: true, linked: false });
+  const { url } = (await call('POST', '/me/telegram/link', undefined, seeker)).body;
+  const token = url.match(/^https:\/\/t\.me\/mogg_test_bot\?start=([0-9a-f-]{36})$/)[1];
+
+  // Чужой или старый код не привязывает
+  await app.telegram.handle({ update_id: 1, message: { chat: { id: 555, type: 'private' }, text: '/start 00000000-0000-4000-8000-000000000000' } });
+  assert.match(tg.at(-1)!.text, /устарела/);
+  await app.telegram.handle({ update_id: 2, message: { chat: { id: 555, type: 'private' }, text: `/start ${token}` } });
+  assert.match(tg.at(-1)!.text, /tg@mail\.kz/);
+  assert.equal((await call('GET', '/me/telegram', undefined, seeker)).body.linked, true);
+  // Код одноразовый
+  await app.telegram.handle({ update_id: 3, message: { chat: { id: 777, type: 'private' }, text: `/start ${token}` } });
+  assert.match(tg.at(-1)!.text, /устарела/);
+
+  // Статус отклика приходит и письмом, и в чат
+  await call('PUT', '/me/resume', { ...RESUME, name: 'Телеграм' }, seeker);
+  const { id: vacancy } = (await call('POST', '/vacancies', VACANCY, employer)).body;
+  const { id } = (await call('POST', `/vacancies/${vacancy}/apply`, undefined, seeker)).body;
+  const before = tg.length;
+  await call('PATCH', `/applications/${id}`, { status: 'interview', message: 'Ждём <завтра>' }, employer);
+  await app.notices.idle();
+  const sent = tg.slice(before);
+  assert.equal(sent.length, 1);
+  assert.equal(String(sent[0]!.chat), '555');
+  assert.match(sent[0]!.text, /<b>Вас зовут на интервью<\/b>/);
+  assert.match(sent[0]!.text, /Ждём &lt;завтра&gt;/);
+
+  // Отключённая настройка выключает и Telegram
+  await call('PUT', '/me/notifications', { status: false, messages: true, searches: true }, seeker);
+  await call('PATCH', `/applications/${id}`, { status: 'rejected' }, employer);
+  await app.notices.idle();
+  assert.equal(tg.length, before + 1);
+
+  // Заблокировал бота — привязка снимается, письма продолжают ходить
+  tgBlocked = true;
+  await call('PUT', '/me/notifications', { status: true, messages: true, searches: true }, seeker);
+  await call('PATCH', `/applications/${id}`, { status: 'interview', message: 'Передумали' }, employer);
+  await app.notices.idle();
+  tgBlocked = false;
+  assert.equal((await call('GET', '/me/telegram', undefined, seeker)).body.linked, false);
+
+  // /stop и отвязка с сайта
+  const again = (await call('POST', '/me/telegram/link', undefined, seeker)).body.url.split('=')[1];
+  await app.telegram.handle({ update_id: 4, message: { chat: { id: 555, type: 'private' }, text: `/start ${again}` } });
+  await app.telegram.handle({ update_id: 5, message: { chat: { id: 555, type: 'private' }, text: '/stop' } });
+  assert.equal((await call('GET', '/me/telegram', undefined, seeker)).body.linked, false);
+  assert.equal((await call('DELETE', '/me/telegram', undefined, seeker)).status, 204);
 });

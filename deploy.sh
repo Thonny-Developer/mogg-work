@@ -33,7 +33,7 @@ git archive --format=tar.gz -o "$archive" HEAD backend web docker-compose.yml do
 ssh "$target" 'mkdir -p mogg-work && cat > mogg-work/release.tgz' < "$archive"
 # Почта и сведения об операторе берутся из .env на этом компьютере
 if [[ -f .env ]]; then
-  { grep -E '^(SMTP_[A-Z]+|MAIL_FROM|LEGAL_[A-Z]+|ADMIN_EMAILS)=.+' .env || true; } |
+  { grep -E '^(SMTP_[A-Z]+|MAIL_FROM|LEGAL_[A-Z]+|ADMIN_EMAILS|TELEGRAM_BOT_TOKEN)=.+' .env || true; } |
     ssh "$target" 'umask 077; cat > mogg-work/.env.mail'
 fi
 ssh "$target" "SITE='$site' TRUSTED_PROXIES='$proxies' PUBLIC_URL='https://$domain' bash -s" <<'REMOTE'
@@ -58,7 +58,7 @@ if [[ ! -f .env ]]; then
   } > .env
 fi
 if [[ -s .env.mail ]]; then
-  sed -i -E '/^(SMTP_[A-Z]+|MAIL_FROM|LEGAL_[A-Z]+|ADMIN_EMAILS)=/d' .env
+  sed -i -E '/^(SMTP_[A-Z]+|MAIL_FROM|LEGAL_[A-Z]+|ADMIN_EMAILS|TELEGRAM_BOT_TOKEN)=/d' .env
   cat .env.mail >> .env
 fi
 rm -f .env.mail

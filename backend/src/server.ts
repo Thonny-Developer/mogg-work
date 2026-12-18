@@ -11,6 +11,7 @@ if (applied.length) app.log.info({ applied }, 'миграции применен
 if (config.seedDemo && (await seed(sql, config.demoPassword))) app.log.info('демо-данные добавлены');
 
 await app.listen({ port: config.port, host: config.host });
+await app.telegram.start();
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, async () => {

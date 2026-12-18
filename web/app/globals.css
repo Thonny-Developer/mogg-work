@@ -562,3 +562,5 @@ a.chip { display: inline-flex; align-items: center; }
 .rate legend { font-weight: 600; font-size: 15px; margin-bottom: 6px; }
 .rate div { display: flex; gap: 4px; }
 .rate button { font-size: 32px; display: inline-flex; color: var(--ink); min-width: 44px; min-height: 44px; align-items: center; justify-content: center; }
+.telegram h2 { display: flex; align-items: center; gap: 10px; font-size: 20px; }
+.telegram .pill { justify-self: start; }

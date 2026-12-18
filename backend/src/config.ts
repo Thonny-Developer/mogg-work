@@ -24,5 +24,7 @@ export const config = {
   publicUrl: (process.env.PUBLIC_URL ?? 'http://localhost:3000').replace(/\/+$/, ''),
   /** Почты модераторов через запятую */
   adminEmails: (process.env.ADMIN_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
+  /** Токен бота от @BotFather. Пусто — уведомлений в Telegram нет. */
+  telegramToken: process.env.TELEGRAM_BOT_TOKEN ?? '',
   logLevel: process.env.LOG_LEVEL ?? 'info',
 };
