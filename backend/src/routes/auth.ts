@@ -12,7 +12,7 @@ import { Credentials, Forgot, Notifications, PasswordReset, Registration, Ticket
 // Подбор пароля: не больше десяти попыток в минуту с одного адреса
 const limit = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } };
 
-// Сайт живёт на cookie и не должен видеть токен в JS, приложению он нужен явно
+// Сайт живёт на cookie и не должен видеть токен в JS. Другим клиентам API (и тестам) токен отдаётся явно.
 const isApp = (req: FastifyRequest) => req.headers['x-client'] === 'mobile';
 
 const MAX_ATTEMPTS = 5;
