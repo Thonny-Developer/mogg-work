@@ -36,6 +36,7 @@ export default async function AccountPage() {
       <div className="links account-links">
         <Link href="/resume" className="link">Резюме</Link>
         <Link href="/saved" className="link">Сохранённое</Link>
+        <Link href="/tests" className="link">Тесты по языкам</Link>
         <Link href="/hire/templates" className="link">Шаблоны ответов</Link>
         {user.admin && <Link href="/admin" className="link">Модерация</Link>}
       </div>

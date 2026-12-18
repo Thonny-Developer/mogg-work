@@ -5,6 +5,7 @@ import type { Sql } from '../db.ts';
 import { ApiError, notFound, parse } from '../errors.ts';
 import { Apply, Resume, SavedSearch, Uuid, Visibility } from '../schemas.ts';
 import type { Notifier } from '../notify.ts';
+import { verifiedSql } from './quizzes.ts';
 import { listColumns } from './vacancies.ts';
 
 const writes = { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } };
@@ -14,9 +15,11 @@ const KEEP = ['languages', 'certificates'] as const;
 export function seekerRoutes(app: FastifyInstance, sql: Sql, notify: Notifier) {
   app.get('/me/resume', async (req) => {
     const user = await requireUser(sql, req);
-    const [row] = await sql<{ data: Resume; open: boolean; share_id: string }[]>`
-      select data, open, share_id from resumes where user_id = ${user.id}`;
-    return { resume: row?.data ?? null, open: row?.open ?? false, shareId: row?.share_id ?? null };
+    const [[row], [v]] = await Promise.all([
+      sql<{ data: Resume; open: boolean; share_id: string }[]>`select data, open, share_id from resumes where user_id = ${user.id}`,
+      sql<{ verified: unknown[] }[]>`select ${verifiedSql(sql, 'u.id')} as verified from users u where u.id = ${user.id}`,
+    ]);
+    return { resume: row?.data ?? null, open: row?.open ?? false, shareId: row?.share_id ?? null, verified: v?.verified ?? [] };
   });
 
   /** Открытое резюме видно в каталоге работодателей и по ссылке */

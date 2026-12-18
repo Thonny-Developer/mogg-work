@@ -159,3 +159,7 @@ export const Review = z
   })
   .refine((r) => r.pros || r.cons, { message: 'Напишите, что понравилось или что нет', path: ['pros'] });
 export const ReviewReply = z.object({ body: text(2000) });
+
+export const QuizLevel = z.enum(['junior', 'middle'], 'Неизвестный уровень');
+export const QuizAnswer = z.object({ question: text(40), choice: z.number().int().min(0).max(9) });
+export const QuizViolation = z.object({ kind: z.enum(['fullscreen', 'hidden']) });

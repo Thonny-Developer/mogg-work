@@ -14,6 +14,7 @@ import { candidateRoutes } from './routes/candidates.ts';
 import { employerRoutes } from './routes/employer.ts';
 import { fileRoutes } from './routes/files.ts';
 import { moderationRoutes } from './routes/moderation.ts';
+import { quizRoutes } from './routes/quizzes.ts';
 import { reviewRoutes } from './routes/reviews.ts';
 import { seekerRoutes } from './routes/seeker.ts';
 import { threadRoutes } from './routes/threads.ts';
@@ -87,6 +88,7 @@ export async function buildApp(
       fileRoutes(api, sql);
       moderationRoutes(api, sql);
       reviewRoutes(api, sql);
+      quizRoutes(api, sql);
     },
     { prefix: '/api' },
   );

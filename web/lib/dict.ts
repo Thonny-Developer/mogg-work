@@ -42,3 +42,5 @@ export const REPORT_REASONS: Record<string, string> = {
   spam: 'Спам',
   other: 'Другое',
 };
+
+export const QUIZ_TITLES: Record<string, string> = { javascript: 'JavaScript', python: 'Python', java: 'Java' };

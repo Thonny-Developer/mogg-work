@@ -7,7 +7,7 @@ import { IoAdd } from 'react-icons/io5';
 import { send } from '@/lib/client';
 import { COMMON_LANGUAGES, LANGUAGE_LEVELS, resumeProgress, STACKS } from '@/lib/dict';
 import { mergeResume } from '@/lib/resumeImport';
-import type { Experience, Language, LanguageLevel, Resume } from '@/lib/types';
+import type { Experience, Language, LanguageLevel, Resume, Verified } from '@/lib/types';
 
 import { AvatarPicker } from './AvatarPicker';
 import { CertificatesEditor } from './CertificatesEditor';
@@ -21,7 +21,7 @@ type Save = 'saved' | 'saving' | 'failed';
 
 type Share = { open: boolean; shareId: string | null };
 
-export function ResumeEditor({ initial, next, share: initialShare, avatar }: { initial: Resume; next: string | null; share: Share; avatar: string | null }) {
+export function ResumeEditor({ initial, next, share: initialShare, avatar, verified }: { initial: Resume; next: string | null; share: Share; avatar: string | null; verified: Verified[] }) {
   const [share, setShare] = useState(initialShare);
   const [shareError, setShareError] = useState('');
   const [r, setR] = useState(initial);
@@ -111,7 +111,7 @@ export function ResumeEditor({ initial, next, share: initialShare, avatar }: { i
             <Field label="Зарплата, тыс. ₸" inputMode="numeric" maxLength={5} value={r.salary} onText={(t) => set({ salary: t.replace(/\D/g, '') })} />
           </div>
           <section>
-            <h2>Навыки</h2>
+            <div className="head"><h2>Навыки</h2><Link href="/tests" className="link">Подтвердить тестом</Link></div>
             <div className="chips wrap">
               {STACKS.map((s) => (
                 <Chip key={s} label={s} on={r.skills.includes(s)} onClick={() => set({ skills: r.skills.includes(s) ? r.skills.filter((x) => x !== s) : [...r.skills, s] })} />
@@ -173,7 +173,7 @@ export function ResumeEditor({ initial, next, share: initialShare, avatar }: { i
     >
       <div className="sticky">
         <h2>Как увидит работодатель</h2>
-        <ResumeSheet resume={r} avatar={avatar} />
+        <ResumeSheet resume={r} avatar={avatar} verified={verified} />
         {next && ready && save === 'saved' && <Link href={next} className="pill pill-sky pop">Вернуться к вакансии <Disc /></Link>}
       </div>
     </Split>

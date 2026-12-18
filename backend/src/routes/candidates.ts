@@ -4,6 +4,7 @@ import { avatarUrl, findUser, requireUser } from '../auth.ts';
 import type { Sql } from '../db.ts';
 import { ApiError, notFound, parse } from '../errors.ts';
 import type { Notifier } from '../notify.ts';
+import { verifiedSql } from './quizzes.ts';
 import { CandidateQuery, Invite, type Resume, Uuid } from '../schemas.ts';
 
 const writes = { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } };
@@ -38,6 +39,7 @@ export function candidateRoutes(app: FastifyInstance, sql: Sql, notify: Notifier
     const user = await findUser(sql, req);
     const [row] = await sql<{ data: Resume; open: boolean; mine: boolean; at: number; user_id: string; avatar: string | null }[]>`
       select r.data, r.open, r.user_id = ${user?.id ?? null}::uuid as mine, r.user_id, ${avatarUrl(sql, 'u')} as avatar,
+        ${verifiedSql(sql, 'r.user_id')} as verified,
         floor(extract(epoch from r.updated_at) * 1000)::float8 as at
       from resumes r join users u on u.id = r.user_id where r.share_id = ${id}`;
     if (!row || (!row.open && !row.mine)) throw notFound('Резюме нет или его скрыли');

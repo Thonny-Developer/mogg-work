@@ -19,7 +19,8 @@ let mailDown = false;
 const tg: { chat: number | string; text: string; button?: string }[] = [];
 let tgBlocked = false;
 const { TelegramError } = await import('../src/telegram.ts');
-const telegramApi = async (method: string, body: Record<string, unknown>) => {
+const telegramApi = async (method: string, input: object) => {
+  const body = input as Record<string, unknown>;
   if (method === 'getMe') return { username: 'mogg_test_bot' };
   if (method === 'sendMessage') {
     if (tgBlocked) throw new TelegramError(403, 'Forbidden: bot was blocked by the user');
@@ -60,7 +61,7 @@ const login = async (email: string) => (await call('POST', '/auth/login', { emai
 
 before(async () => {
   await sql.unsafe('drop schema public cascade; create schema public');
-  assert.deepEqual(await migrate(sql), ['001_init.sql', '002_signups.sql', '003_features.sql', '004_profile.sql', '005_account.sql', '006_moderation.sql', '007_reviews.sql', '008_telegram.sql']);
+  assert.deepEqual(await migrate(sql), ['001_init.sql', '002_signups.sql', '003_features.sql', '004_profile.sql', '005_account.sql', '006_moderation.sql', '007_reviews.sql', '008_telegram.sql', '009_quizzes.sql']);
   assert.deepEqual(await migrate(sql), []);
   assert.equal(await seed(sql, 'demo-pass-1'), true);
   assert.equal(await seed(sql, 'demo-pass-1'), false);
@@ -672,4 +673,54 @@ test('уведомления в Telegram', async () => {
   await app.telegram.handle({ update_id: 5, message: { chat: { id: 555, type: 'private' }, text: '/stop' } });
   assert.equal((await call('GET', '/me/telegram', undefined, seeker)).body.linked, false);
   assert.equal((await call('DELETE', '/me/telegram', undefined, seeker)).status, 204);
+});
+
+test('тесты по языкам: баллы, нарушения, пересдача', async () => {
+  ip++;
+  const seeker = (await signup('quiz@mail.kz')).body.token;
+  const { QUIZZES, MAX_VIOLATIONS } = await import('../src/quiz/bank.ts');
+  const bank = new Map(QUIZZES.flatMap((x) => Object.values(x.levels).flat()).map((x) => [x.id, x.answer]));
+
+  const list = (await call('GET', '/quizzes', undefined, seeker)).body;
+  assert.deepEqual(list.items.map((i: { id: string }) => i.id), ['javascript', 'python', 'java']);
+  assert.equal((await call('POST', '/quizzes/cobol/junior/start', undefined, seeker)).status, 404);
+  assert.equal((await call('POST', '/quizzes/python/senior/start', undefined, seeker)).status, 400);
+
+  // Сдаёт все ответы верно
+  const { id } = (await call('POST', '/quizzes/python/junior/start', undefined, seeker)).body;
+  assert.equal((await call('POST', '/quizzes/python/junior/start', undefined, seeker)).body.id, id);
+  assert.equal((await call('POST', '/quizzes/java/junior/start', undefined, seeker)).status, 409);
+  const attempt = (await call('GET', `/quiz-attempts/${id}`, undefined, seeker)).body;
+  assert.equal(attempt.questions.length, 10);
+  assert.equal(attempt.questions[0].answer, undefined);
+  for (const x of attempt.questions) {
+    assert.equal((await call('POST', `/quiz-attempts/${id}/answers`, { question: x.id, choice: bank.get(x.id) }, seeker)).status, 200);
+  }
+  assert.equal((await call('POST', `/quiz-attempts/${id}/answers`, { question: 'js-j1', choice: 0 }, seeker)).status, 400);
+  assert.deepEqual((await call('POST', `/quiz-attempts/${id}/finish`, undefined, seeker)).body, { status: 'passed', score: 100 });
+  assert.equal((await call('POST', `/quiz-attempts/${id}/answers`, { question: attempt.questions[0].id, choice: 0 }, seeker)).status, 409);
+  assert.equal((await call('POST', '/quizzes/python/junior/start', undefined, seeker)).status, 409);
+  assert.deepEqual((await call('GET', '/me/resume', undefined, seeker)).body.verified, [{ quiz: 'python', level: 'junior', score: 100 }]);
+
+  // Второе нарушение заканчивает попытку, пересдача через 3 дня
+  const second = (await call('POST', '/quizzes/java/middle/start', undefined, seeker)).body.id;
+  assert.equal((await call('POST', `/quiz-attempts/${second}/violation`, { kind: 'hidden' }, seeker)).body.status, 'active');
+  for (let n = 1; n < MAX_VIOLATIONS; n++) await call('POST', `/quiz-attempts/${second}/violation`, { kind: 'fullscreen' }, seeker);
+  const result = (await call('GET', `/quiz-attempts/${second}`, undefined, seeker)).body;
+  assert.equal(result.status, 'violated');
+  assert.equal(result.questions, undefined);
+  assert.ok(result.retryAt > Date.now() + 2.9 * 86_400_000);
+  assert.equal((await call('POST', '/quizzes/java/middle/start', undefined, seeker)).status, 429);
+  await sql`update quiz_attempts set finished_at = now() - interval '4 days' where id = ${second}`;
+  const third = (await call('POST', '/quizzes/java/middle/start', undefined, seeker)).body.id;
+  assert.ok(third);
+
+  // Время вышло: попытка закрывается сама с тем, что успели ответить
+  await sql`update quiz_attempts set deadline = now() - interval '1 minute' where id = ${third}`;
+  const late = (await call('GET', `/quiz-attempts/${third}`, undefined, seeker)).body;
+  assert.equal(late.status, 'failed');
+  assert.equal(late.score, 0);
+  const row = (await call('GET', '/quizzes', undefined, seeker)).body.items.find((i: { id: string }) => i.id === 'java').levels[1];
+  assert.ok(row.retryAt);
+  assert.equal(row.last.status, 'failed');
 });

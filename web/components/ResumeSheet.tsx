@@ -1,13 +1,15 @@
-import { levelShort } from '@/lib/dict';
+import { IoShieldCheckmark } from 'react-icons/io5';
+
+import { LEVELS, levelShort, QUIZ_TITLES } from '@/lib/dict';
 import { groupDigits } from '@/lib/format';
-import type { Resume } from '@/lib/types';
+import type { Resume, Verified } from '@/lib/types';
 
 import { Avatar } from './Avatar';
 
 import { Skill } from './ui';
 
 /** Резюме в том виде, в котором его получает работодатель */
-export function ResumeSheet({ resume: r, avatar }: { resume: Resume; avatar?: string | null }) {
+export function ResumeSheet({ resume: r, avatar, verified = [] }: { resume: Resume; avatar?: string | null; verified?: Verified[] }) {
   const jobs = r.experience.filter((e) => e.role || e.company);
   return (
     <div className="paper">
@@ -21,6 +23,15 @@ export function ResumeSheet({ resume: r, avatar }: { resume: Resume; avatar?: st
         </div>
       </header>
       {r.skills.length > 0 && <ul className="tags">{r.skills.map((s) => <Skill key={s} name={s} />)}</ul>}
+      {verified.length > 0 && (
+        <ul className="tags verified" aria-label="Подтверждено тестами Mogg Work">
+          {verified.map((v) => (
+            <li key={v.quiz} className="tag tag-on" title={`Тест Mogg Work, ${v.score}% верных ответов`}>
+              <IoShieldCheckmark aria-hidden /> {QUIZ_TITLES[v.quiz] ?? v.quiz} {LEVELS[v.level]} · тест {v.score}%
+            </li>
+          ))}
+        </ul>
+      )}
       {r.about && <section><h4>О себе</h4><p>{r.about}</p></section>}
       {jobs.length > 0 && (
         <section>
