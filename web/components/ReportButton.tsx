@@ -9,14 +9,14 @@ import { REPORT_REASONS } from '@/lib/dict';
 import { Chip } from './Filters';
 
 /** Жалоба модератору. Свёрнута в ссылку, чтобы не отвлекать от главного. */
-export function ReportButton({ kind, target }: { kind: 'vacancy' | 'resume'; target: string }) {
+export function ReportButton({ kind, target }: { kind: 'vacancy' | 'resume' | 'review'; target: string }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [comment, setComment] = useState('');
   const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle');
   const [error, setError] = useState('');
 
-  if (state === 'done') return <p className="muted" role="status">Жалоба отправлена. Модератор проверит {kind === 'vacancy' ? 'вакансию' : 'резюме'}.</p>;
+  if (state === 'done') return <p className="muted" role="status">Жалоба отправлена. Модератор проверит {{ vacancy: 'вакансию', resume: 'резюме', review: 'отзыв' }[kind]}.</p>;
   if (!open) {
     return <button className="link report-link" onClick={() => setOpen(true)}><IoFlagOutline aria-hidden /> Пожаловаться</button>;
   }

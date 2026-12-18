@@ -543,3 +543,22 @@ a.chip { display: inline-flex; align-items: center; }
 .salary-table thead th { color: var(--ink-text); font-weight: 600; }
 .salary-table td { font-variant-numeric: tabular-nums; }
 .salary-table tbody th a { text-decoration: underline; text-underline-offset: 3px; }
+
+/* Отзывы о компании */
+.reviews { margin-top: 64px; display: grid; gap: 16px; }
+.reviews-score { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.stars { display: inline-flex; gap: 2px; color: #ffd166; }
+.sheet .reviews-note { color: var(--ink-text); }
+.review-list { display: grid; gap: 14px; }
+.review { display: grid; gap: 10px; padding: 20px; border-radius: 24px; background: var(--raised); }
+.review-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.review-top small { color: var(--ink-text); }
+.review .report-link { margin-top: 0; }
+.review-reply { padding: 12px 16px; border-left: 3px solid var(--sky); color: var(--ink-text); }
+.review-reply-form { display: grid; gap: 8px; }
+.review-reply-form textarea { padding: 12px 16px; border-radius: 16px; background: var(--white); color: var(--ink); }
+.sheet .review-form, .sheet .review-form .link { color: var(--ink); }
+.review-form h3 { font-size: 20px; }
+.rate legend { font-weight: 600; font-size: 15px; margin-bottom: 6px; }
+.rate div { display: flex; gap: 4px; }
+.rate button { font-size: 32px; display: inline-flex; color: var(--ink); min-width: 44px; min-height: 44px; align-items: center; justify-content: center; }

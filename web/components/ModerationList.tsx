@@ -39,7 +39,7 @@ export function ModerationList({ initial }: { initial: ReportItem[] }) {
       {items.map((i) => (
         <article key={`${i.kind}:${i.target}`} className="card moderation">
           <div>
-            <small className="muted">{i.kind === 'vacancy' ? 'Вакансия' : 'Резюме'} · {i.count} {plural(i.count, 'жалоба', 'жалобы', 'жалоб')} · первая {ago(i.at)}</small>
+            <small className="muted">{{ vacancy: 'Вакансия', resume: 'Резюме', review: 'Отзыв' }[i.kind]} · {i.count} {plural(i.count, 'жалоба', 'жалобы', 'жалоб')} · первая {ago(i.at)}</small>
             <h3><Link href={i.link} className="inline" target="_blank">{i.title || 'Без названия'}</Link></h3>
             <p>{i.subtitle}{i.ownerEmail && <span className="muted"> · {i.ownerEmail}</span>}</p>
           </div>

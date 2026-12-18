@@ -20,9 +20,12 @@ export function moderationRoutes(app: FastifyInstance, sql: Sql) {
         ? await sql<{ id: string; owner: string }[]>`
             select v.id, c.owner_id as owner from vacancies v join companies c on c.id = v.company_id
             where v.id = ${r.target} and v.closed_at is null`
-        : await sql<{ id: string; owner: string }[]>`
-            select user_id as id, user_id as owner from resumes where share_id = ${r.target} and open`;
-    if (!target) throw notFound(r.kind === 'vacancy' ? 'Вакансия уже закрыта' : 'Резюме нет или его скрыли');
+        : r.kind === 'resume'
+          ? await sql<{ id: string; owner: string }[]>`
+              select user_id as id, user_id as owner from resumes where share_id = ${r.target} and open`
+          : await sql<{ id: string; owner: string }[]>`
+              select id, author_id as owner from company_reviews where id = ${r.target} and hidden_at is null`;
+    if (!target) throw notFound({ vacancy: 'Вакансия уже закрыта', resume: 'Резюме нет или его скрыли', review: 'Отзыв уже скрыт' }[r.kind]);
     if (target.owner === user.id) throw new ApiError(400, 'own', 'На своё жаловаться нельзя');
     const [created] = await sql`
       insert into reports (reporter_id, kind, target_id, reason, comment)
@@ -40,18 +43,21 @@ export function moderationRoutes(app: FastifyInstance, sql: Sql) {
           floor(extract(epoch from min(r.created_at)) * 1000)::float8 as at,
           array_agg(distinct r.reason) as reasons,
           coalesce(array_agg(r.comment order by r.created_at) filter (where r.comment <> ''), '{}') as comments,
-          coalesce(v.title, rs.data->>'position', '') as title,
-          coalesce(c.name, rs.data->>'name', '') as subtitle,
-          case when r.kind = 'vacancy' then '/vacancies/' || v.id else '/cv/' || rs.share_id end as link,
-          coalesce(c.owner_id, rs.user_id) as owner,
+          coalesce(v.title, rs.data->>'position', 'Отзыв о ' || rc.name, '') as title,
+          coalesce(c.name, rs.data->>'name', left(concat_ws(' · ', nullif(cr.pros, ''), nullif(cr.cons, '')), 300), '') as subtitle,
+          case r.kind when 'vacancy' then '/vacancies/' || v.id when 'resume' then '/cv/' || rs.share_id
+            else '/companies/' || cr.company_id || '#reviews' end as link,
+          coalesce(c.owner_id, rs.user_id, cr.author_id) as owner,
           o.email as "ownerEmail"
         from reports r
         left join vacancies v on r.kind = 'vacancy' and v.id = r.target_id
         left join companies c on c.id = v.company_id
         left join resumes rs on r.kind = 'resume' and rs.user_id = r.target_id
-        left join users o on o.id = coalesce(c.owner_id, rs.user_id)
+        left join company_reviews cr on r.kind = 'review' and cr.id = r.target_id
+        left join companies rc on rc.id = cr.company_id
+        left join users o on o.id = coalesce(c.owner_id, rs.user_id, cr.author_id)
         where r.resolved_at is null
-        group by r.kind, r.target_id, v.id, c.id, rs.user_id, o.email
+        group by r.kind, r.target_id, v.id, c.id, rs.user_id, cr.id, rc.name, o.email
         order by count(*) desc, min(r.created_at)
         limit 200`,
       sql`
@@ -71,8 +77,10 @@ export function moderationRoutes(app: FastifyInstance, sql: Sql) {
       if (action === 'hide') {
         if (kind === 'vacancy') {
           await tx`update vacancies set closed_at = coalesce(closed_at, now()), blocked_reason = ${BLOCKED_VACANCY} where id = ${target}`;
-        } else {
+        } else if (kind === 'resume') {
           await tx`update resumes set open = false, blocked_at = now() where user_id = ${target}`;
+        } else {
+          await tx`update company_reviews set hidden_at = now() where id = ${target}`;
         }
       }
       await tx`
@@ -96,10 +104,12 @@ export function moderationRoutes(app: FastifyInstance, sql: Sql) {
         update vacancies v set closed_at = now(), blocked_reason = ${BANNED} from companies c
         where c.id = v.company_id and c.owner_id = ${id} and v.closed_at is null`;
       await tx`update resumes set open = false, blocked_at = now() where user_id = ${id}`;
+      await tx`update company_reviews set hidden_at = coalesce(hidden_at, now()) where author_id = ${id}`;
       await tx`
         update reports r set resolved_at = now(), resolution = 'hidden'
         where r.resolved_at is null and (
           (r.kind = 'resume' and r.target_id = ${id}) or
+          (r.kind = 'review' and r.target_id in (select cr.id from company_reviews cr where cr.author_id = ${id})) or
           (r.kind = 'vacancy' and r.target_id in (select v.id from vacancies v join companies c on c.id = v.company_id where c.owner_id = ${id})))`;
     });
     return { ok: true };

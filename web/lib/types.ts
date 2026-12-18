@@ -45,7 +45,10 @@ export type MyResume = { resume: Resume | null; open: boolean; shareId: string |
 export type User = { id: string; email: string; avatar: string | null; admin: boolean };
 
 export type ReportItem = {
-  kind: 'vacancy' | 'resume'; target: string; count: number; at: number; reasons: string[]; comments: string[];
+  kind: 'vacancy' | 'resume' | 'review'; target: string; count: number; at: number; reasons: string[]; comments: string[];
   title: string; subtitle: string; link: string; owner: string | null; ownerEmail: string | null; ownerAdmin: boolean;
 };
 export type ModerationStats = { users: number; vacancies: number; applications: number; reports: number };
+
+export type CompanyReview = { id: string; rating: number; pros: string; cons: string; reply: string; at: number; mine: boolean };
+export type CompanyReviews = { items: CompanyReview[]; count: number; rating: number | null; canReview: boolean; owner: boolean };

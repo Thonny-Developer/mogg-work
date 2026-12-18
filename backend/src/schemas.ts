@@ -138,15 +138,24 @@ export const Slots = z.object({
 
 export const REPORT_REASONS = ['fake', 'fraud', 'discrimination', 'offensive', 'spam', 'other'] as const;
 export const Report = z.object({
-  kind: z.enum(['vacancy', 'resume'], 'Непонятно, на что жалоба'),
+  kind: z.enum(['vacancy', 'resume', 'review'], 'Непонятно, на что жалоба'),
   target: Uuid,
   reason: z.enum(REPORT_REASONS, 'Выберите причину'),
   comment: text(1000).default(''),
 });
 export const Resolve = z.object({
-  kind: z.enum(['vacancy', 'resume']),
+  kind: z.enum(['vacancy', 'resume', 'review']),
   target: Uuid,
   action: z.enum(['hide', 'dismiss']),
 });
 
 export const SalaryQuery = z.object({ stack: z.enum(STACKS).optional().catch(undefined) });
+
+export const Review = z
+  .object({
+    rating: z.coerce.number('Поставьте оценку').int().min(1, 'Поставьте оценку').max(5),
+    pros: text(2000).default(''),
+    cons: text(2000).default(''),
+  })
+  .refine((r) => r.pros || r.cons, { message: 'Напишите, что понравилось или что нет', path: ['pros'] });
+export const ReviewReply = z.object({ body: text(2000) });

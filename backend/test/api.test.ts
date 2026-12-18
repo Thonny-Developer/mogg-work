@@ -46,7 +46,7 @@ const login = async (email: string) => (await call('POST', '/auth/login', { emai
 
 before(async () => {
   await sql.unsafe('drop schema public cascade; create schema public');
-  assert.deepEqual(await migrate(sql), ['001_init.sql', '002_signups.sql', '003_features.sql', '004_profile.sql', '005_account.sql', '006_moderation.sql']);
+  assert.deepEqual(await migrate(sql), ['001_init.sql', '002_signups.sql', '003_features.sql', '004_profile.sql', '005_account.sql', '006_moderation.sql', '007_reviews.sql']);
   assert.deepEqual(await migrate(sql), []);
   assert.equal(await seed(sql, 'demo-pass-1'), true);
   assert.equal(await seed(sql, 'demo-pass-1'), false);
@@ -562,4 +562,47 @@ test('жалобы, модерация и блокировка', async () => {
   assert.equal((await call('POST', '/auth/login', { email: 'bad-boss@mail.kz', password: 'secret-123' })).status, 403);
   assert.equal((await call('POST', `/admin/users/${mod.user.id}/ban`, undefined, mod.token)).status, 400);
   assert.equal((await call('GET', '/admin/reports', undefined, mod.token)).body.items.filter((i: { owner: string }) => i.owner === resume.owner).length, 0);
+});
+
+test('отзывы о компании только после интервью', async () => {
+  ip++;
+  const boss = (await signup('review-boss@mail.kz')).body.token;
+  const seeker = (await signup('reviewer@mail.kz')).body.token;
+  await call('PUT', '/me/resume', { ...RESUME, name: 'Ерлан' }, seeker);
+  const { id: vacancy } = (await call('POST', '/vacancies', VACANCY, boss)).body;
+  const company = (await call('GET', `/vacancies/${vacancy}`)).body.company.id;
+  const { id: application } = (await call('POST', `/vacancies/${vacancy}/apply`, undefined, seeker)).body;
+
+  const good = { rating: 4, pros: 'Быстро ответили', cons: '' };
+  assert.equal((await call('GET', `/companies/${company}/reviews`, undefined, seeker)).body.canReview, false);
+  assert.equal((await call('PUT', `/companies/${company}/reviews`, good, seeker)).status, 403);
+
+  // Отказ после интервью право не отнимает
+  await call('PATCH', `/applications/${application}`, { status: 'interview' }, boss);
+  await call('PATCH', `/applications/${application}`, { status: 'rejected' }, boss);
+  assert.equal((await call('GET', `/companies/${company}/reviews`, undefined, seeker)).body.canReview, true);
+  assert.equal((await call('PUT', `/companies/${company}/reviews`, { rating: 0, pros: '' }, seeker)).status, 400);
+  assert.equal((await call('PUT', `/companies/${company}/reviews`, { rating: 5, pros: '', cons: '' }, seeker)).status, 400);
+  assert.equal((await call('PUT', `/companies/${company}/reviews`, good, seeker)).status, 200);
+  assert.equal((await call('PUT', `/companies/${company}/reviews`, { ...good, rating: 3 }, seeker)).status, 200);
+
+  const list = (await call('GET', `/companies/${company}/reviews`)).body;
+  assert.equal(list.count, 1);
+  assert.equal(list.rating, 3);
+  assert.equal(list.items[0].author_id, undefined);
+  const review = list.items[0].id;
+
+  // Ответ пишет только владелец компании
+  assert.equal((await call('PUT', `/reviews/${review}/reply`, { body: 'Спасибо' }, seeker)).status, 404);
+  assert.equal((await call('PUT', `/reviews/${review}/reply`, { body: 'Спасибо' }, boss)).status, 200);
+  assert.equal((await call('GET', `/companies/${company}/reviews`, undefined, boss)).body.items[0].reply, 'Спасибо');
+
+  // Компания жалуется, модератор скрывает
+  const mod = (await call('POST', '/auth/login', { email: 'mod@mail.kz', password: 'secret-123' })).body.token;
+  assert.equal((await call('POST', '/reports', { kind: 'review', target: review, reason: 'offensive' }, boss)).status, 201);
+  const reported = (await call('GET', '/admin/reports', undefined, mod)).body.items.find((i: { target: string }) => i.target === review);
+  assert.equal(reported.link, `/companies/${company}#reviews`);
+  await call('POST', '/admin/reports/resolve', { kind: 'review', target: review, action: 'hide' }, mod);
+  assert.equal((await call('GET', `/companies/${company}/reviews`)).body.count, 0);
+  assert.equal((await call('PUT', `/companies/${company}/reviews`, good, seeker)).status, 403);
 });
