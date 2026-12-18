@@ -33,10 +33,13 @@ export function seekerRoutes(app: FastifyInstance, sql: Sql) {
   app.put('/me/resume', writes, async (req) => {
     const user = await requireUser(sql, req);
     const resume = parse(Resume, req.body);
-    await sql`
+    const [row] = await sql<{ open: boolean; share_id: string }[]>`
       insert into resumes (user_id, data) values (${user.id}, ${sql.json(resume)})
-      on conflict (user_id) do update set data = excluded.data, updated_at = now()`;
-    return { resume };
+      on conflict (user_id) do update set data = excluded.data, updated_at = now()
+      returning open, share_id`;
+    // Открытое резюме без имени или должности в каталоге не нужно
+    if (row!.open && (!resume.name || !resume.position)) await sql`update resumes set open = false where user_id = ${user.id}`;
+    return { resume, open: row!.open && !!(resume.name && resume.position), shareId: row!.share_id };
   });
 
   app.get('/me/applications', async (req) => {

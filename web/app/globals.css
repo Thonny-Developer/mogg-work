@@ -401,3 +401,25 @@ strong { font-weight: 600; }
 .searches small { color: var(--sky-text); font-size: 14px; }
 .searches button { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; font-size: 20px; }
 @media (hover: hover) { .searches button:hover { background: var(--sky); } }
+
+/* Резюме по ссылке и кандидаты */
+.share { gap: 10px; }
+.chip-white { background: var(--white); }
+.invite { background: var(--white); }
+.invite .field textarea { background: var(--sky); border-color: var(--sky); }
+.people .tags { margin: 6px 0 2px; }
+.people .person { color: inherit; }
+.people .person .tag { background: var(--raised-hi); color: var(--white); }
+.people .person .tag-on { background: var(--sky); color: var(--ink); }
+@media print {
+  @page { margin: 14mm; }
+  body { background: #fff; }
+  .top, .tabs, .no-print, .notch, nextjs-portal { display: none !important; }
+  .split { display: block; }
+  .sky { display: none; }
+  .sheet { padding: 0; margin: 0; background: #fff; border-radius: 0; min-height: 0; }
+  .cv .paper { padding: 0; }
+}
+a.chip { display: inline-flex; align-items: center; }
+.people .person .tag-on svg { color: var(--ink); }
+.inline { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }

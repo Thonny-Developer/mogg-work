@@ -15,7 +15,11 @@ import { Disc, Split } from './ui';
 
 type Save = 'saved' | 'saving' | 'failed';
 
-export function ResumeEditor({ initial, next }: { initial: Resume; next: string | null }) {
+type Share = { open: boolean; shareId: string | null };
+
+export function ResumeEditor({ initial, next, share: initialShare }: { initial: Resume; next: string | null; share: Share }) {
+  const [share, setShare] = useState(initialShare);
+  const [shareError, setShareError] = useState('');
   const [r, setR] = useState(initial);
   const [save, setSave] = useState<Save>('saved');
   const [attempt, setAttempt] = useState(0);
@@ -28,8 +32,9 @@ export function ResumeEditor({ initial, next }: { initial: Resume; next: string 
     let stale = false;
     const t = setTimeout(async () => {
       try {
-        await send('PUT', '/me/resume', r);
+        const saved = await send<Share>('PUT', '/me/resume', r);
         last.current = r;
+        if (!stale) setShare({ open: saved.open, shareId: saved.shareId });
         if (!stale) setSave('saved');
       } catch {
         if (!stale) setSave('failed');
@@ -54,6 +59,15 @@ export function ResumeEditor({ initial, next }: { initial: Resume; next: string 
   const progress = resumeProgress(r);
   const ready = !!(r.name.trim() && r.position.trim() && r.contact.trim());
 
+  const toggleOpen = async (open: boolean) => {
+    setShareError('');
+    try {
+      setShare(await send<Share>('PUT', '/me/resume/visibility', { open }));
+    } catch (e) {
+      setShareError((e as Error).message);
+    }
+  };
+
   return (
     <Split
       scroll
@@ -67,6 +81,19 @@ export function ResumeEditor({ initial, next }: { initial: Resume; next: string 
               {save === 'saved' ? 'Все правки сохранены' : save === 'saving' ? 'Сохраняем' : 'Не удалось сохранить. '}
               {save === 'failed' && <button type="button" className="link" onClick={() => setAttempt((n) => n + 1)}>Повторить</button>}
             </p>
+          </div>
+          <div className="card share">
+            <label className="check">
+              <input type="checkbox" checked={share.open} onChange={(e) => toggleOpen(e.target.checked)} />
+              <span><strong>Открытое резюме</strong><br />Работодатели найдут вас в каталоге и смогут позвать первыми. Резюме откроется и по ссылке.</span>
+            </label>
+            {shareError && <p className="field-error" role="alert">{shareError}</p>}
+            {share.shareId && (
+              <div className="links">
+                <Link href={`/cv/${share.shareId}`} className="link">{share.open ? 'Ссылка на резюме' : 'Как выглядит'}</Link>
+                <Link href={`/cv/${share.shareId}?print=1`} className="link">Скачать PDF</Link>
+              </div>
+            )}
           </div>
           <Field label="Имя и фамилия" autoComplete="name" maxLength={120} value={r.name} onText={(name) => set({ name })} />
           <Field label="Желаемая должность" maxLength={120} placeholder="Например, тестировщик" value={r.position} onText={(position) => set({ position })} />

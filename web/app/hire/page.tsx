@@ -23,6 +23,7 @@ export default async function Hire() {
           </div>
           <Link href="/hire/new" className="pill">Новая вакансия <Disc><IoAdd /></Disc></Link>
           <div className="links">
+            <Link href="/hire/candidates" className="link">Найти кандидатов</Link>
             <Link href="/hire/templates" className="link">Шаблоны ответов</Link>
           </div>
         </div>
