@@ -37,6 +37,13 @@ export const Resume = z.object({
     .array(z.object({ name: required(1, 40, 'Укажите язык'), level: z.enum(LANGUAGE_LEVELS, 'Выберите уровень') }))
     .max(10, 'Не больше 10 языков')
     .optional(),
+  certificates: z
+    .array(z.object({
+      id: text(40), title: required(1, 120, 'Укажите название сертификата'), issuer: text(120),
+      year: text(4).regex(/^(\d{4})?$/, 'Год четырьмя цифрами'), file: Uuid.nullable(),
+    }))
+    .max(20, 'Не больше 20 сертификатов')
+    .optional(),
 });
 export type Resume = z.output<typeof Resume>;
 

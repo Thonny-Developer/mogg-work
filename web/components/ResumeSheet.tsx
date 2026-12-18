@@ -2,18 +2,23 @@ import { levelShort } from '@/lib/dict';
 import { groupDigits } from '@/lib/format';
 import type { Resume } from '@/lib/types';
 
+import { Avatar } from './Avatar';
+
 import { Skill } from './ui';
 
 /** Резюме в том виде, в котором его получает работодатель */
-export function ResumeSheet({ resume: r }: { resume: Resume }) {
+export function ResumeSheet({ resume: r, avatar }: { resume: Resume; avatar?: string | null }) {
   const jobs = r.experience.filter((e) => e.role || e.company);
   return (
     <div className="paper">
-      <header>
+      <header className={avatar !== undefined ? 'paper-head' : undefined}>
+        {avatar !== undefined && <Avatar src={avatar} name={r.name || '?'} size={88} />}
+        <div>
         <h3>{r.name || 'Имя не указано'}</h3>
         {r.position && <strong>{r.position}</strong>}
         {r.salary && <strong>от {groupDigits(Number(r.salary) * 1000)} ₸</strong>}
         <p className="muted">{[r.city, r.contact].filter(Boolean).join(', ')}</p>
+        </div>
       </header>
       {r.skills.length > 0 && <ul className="tags">{r.skills.map((s) => <Skill key={s} name={s} />)}</ul>}
       {r.about && <section><h4>О себе</h4><p>{r.about}</p></section>}
@@ -30,6 +35,21 @@ export function ResumeSheet({ resume: r }: { resume: Resume }) {
         </section>
       )}
       {r.education && <section><h4>Образование</h4><p>{r.education}</p></section>}
+      {!!r.certificates?.length && (
+        <section>
+          <h4>Сертификаты</h4>
+          <ul className="certs">
+            {r.certificates.map((c) => (
+              <li key={c.id}>
+                <strong>{c.title}</strong>
+                <span className="muted">{[c.issuer, c.year].filter(Boolean).join(', ')}</span>
+                {c.file && <a href={`/api/files/${c.file}`} target="_blank" rel="noopener" className="inline">Открыть файл</a>}
+              </li>
+            ))}
+          </ul>
+          <p className="muted">Подлинность сертификатов Mogg Work не проверяет.</p>
+        </section>
+      )}
       {!!r.languages?.length && (
         <section>
           <h4>Языки</h4>

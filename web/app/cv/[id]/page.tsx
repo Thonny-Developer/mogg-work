@@ -47,7 +47,7 @@ export default async function CvPage({ params, searchParams }: Props) {
       }
     >
       <h2 className="no-print">Резюме</h2>
-      <div className="cv"><ResumeSheet resume={r} /></div>
+      <div className="cv"><ResumeSheet resume={r} avatar={cv.avatar} /></div>
     </Split>
   );
 }

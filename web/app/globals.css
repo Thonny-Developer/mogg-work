@@ -451,3 +451,26 @@ a.chip { display: inline-flex; align-items: center; }
 .langs li { display: flex; justify-content: space-between; gap: 16px; max-width: 360px; }
 .langs b { font-weight: 600; color: var(--sky-text); }
 @media (max-width: 900px) { .lang { grid-template-columns: 1fr; } }
+
+/* Аватарки */
+.avatar { flex: none; display: inline-grid; place-items: center; border-radius: 50%; object-fit: cover; color: var(--ink); font-weight: 800; letter-spacing: -0.02em; background: var(--sky-deep); }
+.me { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 44px; }
+.avatar-picker { display: flex; align-items: center; gap: 18px; }
+.avatar-picker > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; }
+.avatar-picker label.pill { cursor: pointer; min-height: 52px; }
+.avatar-picker input:focus-visible + label { outline: 3px solid var(--ink); outline-offset: 3px; }
+.avatar-picker .field-error { flex-basis: 100%; }
+.account { display: grid; gap: 12px; margin-top: 16px; }
+.account dt { color: var(--ink-text); font-size: 15px; }
+.account dd { font-size: 20px; font-weight: 600; }
+.account-links { margin-top: 24px; }
+.account-links .link { color: var(--sky); }
+.paper-head { display: flex; align-items: center; gap: 20px; }
+.who-big { display: flex; align-items: center; gap: 18px; }
+.certs { display: grid; gap: 12px; margin-bottom: 8px; }
+.certs li { display: grid; }
+.certs .inline { justify-self: start; }
+.person { align-items: center; }
+.cert-file { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; }
+.cert-file label { cursor: pointer; gap: 6px; }
+.cert-file input:focus-visible + label { outline: 3px solid var(--ink); outline-offset: 3px; }

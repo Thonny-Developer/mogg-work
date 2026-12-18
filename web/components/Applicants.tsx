@@ -8,6 +8,7 @@ import { send } from '@/lib/client';
 import { ago, plural } from '@/lib/format';
 import type { Applicant, Status } from '@/lib/types';
 
+import { Avatar } from './Avatar';
 import { ResumeSheet } from './ResumeSheet';
 import { Disc, StatusLine } from './ui';
 
@@ -42,6 +43,7 @@ export function Applicants({ initial }: { initial: Applicant[] }) {
                   if (!on && a.status === 'sent') mark(a.id, 'viewed');
                 }}
               >
+                <Avatar src={a.avatar} name={a.resume.name} size={52} />
                 <span className="row-body">
                   <strong>{a.resume.name}</strong>
                   <span className="row-note">{a.resume.position}</span>
@@ -55,7 +57,7 @@ export function Applicants({ initial }: { initial: Applicant[] }) {
               <div className="fold" data-open={on} inert={!on}>
                 <div>
                   {a.letter && <blockquote className="letter"><strong>Сопроводительное письмо</strong><p>{a.letter}</p></blockquote>}
-                  <ResumeSheet resume={a.resume} />
+                  <ResumeSheet resume={a.resume} avatar={a.avatar} />
                   <div className="apply-line">
                     <Link href={`/chat/${a.id}`} className="pill pill-sky">Переписка <Disc><IoChatbubbles /></Disc></Link>
                     {a.status !== 'interview' && <Link href={`/chat/${a.id}?do=interview`} className="link">Пригласить</Link>}

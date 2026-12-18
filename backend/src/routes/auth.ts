@@ -2,7 +2,7 @@ import { randomInt } from 'node:crypto';
 
 import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from 'fastify';
 
-import { checkPassword, closeSession, findUser, hashPassword, openSession } from '../auth.ts';
+import { avatarUrl, checkPassword, closeSession, findUser, hashPassword, openSession } from '../auth.ts';
 import type { Sql } from '../db.ts';
 import { ApiError, parse } from '../errors.ts';
 import { LEGAL_VERSION } from '../legal.ts';
@@ -115,13 +115,13 @@ export function authRoutes(app: FastifyInstance, sql: Sql, mailer: Mailer | null
 
   app.post('/auth/login', limit, async (req, reply) => {
     const { email, password } = parse(Credentials, req.body);
-    const [row] = await sql<{ id: string; email: string; password_hash: string }[]>`
-      select id, email, password_hash from users where email = ${email}`;
+    const [row] = await sql<{ id: string; email: string; password_hash: string; avatar: string | null }[]>`
+      select id, email, password_hash, ${avatarUrl(sql, 'users')} as avatar from users where email = ${email}`;
     if (!(await checkPassword(password, row?.password_hash)) || !row) {
       throw new ApiError(401, 'bad_credentials', 'Почта или пароль не подошли');
     }
     const token = await openSession(sql, reply, row.id);
-    return { user: { id: row.id, email: row.email }, ...(isApp(req) && { token }) };
+    return { user: { id: row.id, email: row.email, avatar: row.avatar }, ...(isApp(req) && { token }) };
   });
 
   app.post('/auth/logout', async (req, reply) => {

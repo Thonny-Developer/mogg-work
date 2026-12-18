@@ -8,6 +8,8 @@ import { send } from '@/lib/client';
 import { COMMON_LANGUAGES, LANGUAGE_LEVELS, resumeProgress, STACKS } from '@/lib/dict';
 import type { Experience, Language, LanguageLevel, Resume } from '@/lib/types';
 
+import { AvatarPicker } from './AvatarPicker';
+import { CertificatesEditor } from './CertificatesEditor';
 import { Field } from './Field';
 import { Chip } from './Filters';
 import { ResumeSheet } from './ResumeSheet';
@@ -17,7 +19,7 @@ type Save = 'saved' | 'saving' | 'failed';
 
 type Share = { open: boolean; shareId: string | null };
 
-export function ResumeEditor({ initial, next, share: initialShare }: { initial: Resume; next: string | null; share: Share }) {
+export function ResumeEditor({ initial, next, share: initialShare, avatar }: { initial: Resume; next: string | null; share: Share; avatar: string | null }) {
   const [share, setShare] = useState(initialShare);
   const [shareError, setShareError] = useState('');
   const [r, setR] = useState(initial);
@@ -84,6 +86,7 @@ export function ResumeEditor({ initial, next, share: initialShare }: { initial: 
               {save === 'failed' && <button type="button" className="link" onClick={() => setAttempt((n) => n + 1)}>Повторить</button>}
             </p>
           </div>
+          <AvatarPicker initial={avatar} name={r.name || '?'} />
           <div className="card share">
             <label className="check">
               <input type="checkbox" checked={share.open} onChange={(e) => toggleOpen(e.target.checked)} />
@@ -137,6 +140,7 @@ export function ResumeEditor({ initial, next, share: initialShare }: { initial: 
             )}
           </section>
           <Field area label="Образование" maxLength={1000} rows={2} value={r.education} onText={(education) => set({ education })} />
+          <CertificatesEditor items={r.certificates ?? []} onChange={(certificates) => set({ certificates })} />
           <section>
             <h2>Языки</h2>
             {langs.map((l, i) => (
@@ -166,7 +170,7 @@ export function ResumeEditor({ initial, next, share: initialShare }: { initial: 
     >
       <div className="sticky">
         <h2>Как увидит работодатель</h2>
-        <ResumeSheet resume={r} />
+        <ResumeSheet resume={r} avatar={avatar} />
         {next && ready && save === 'saved' && <Link href={next} className="pill pill-sky pop">Вернуться к вакансии <Disc /></Link>}
       </div>
     </Split>

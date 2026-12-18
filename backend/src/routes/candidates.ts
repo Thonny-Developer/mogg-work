@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 
-import { findUser, requireUser } from '../auth.ts';
+import { avatarUrl, findUser, requireUser } from '../auth.ts';
 import type { Sql } from '../db.ts';
 import { ApiError, notFound, parse } from '../errors.ts';
 import type { Notifier } from '../notify.ts';
@@ -15,9 +15,9 @@ export function candidateRoutes(app: FastifyInstance, sql: Sql, notify: Notifier
     const f = parse(CandidateQuery, req.query);
     const words = f.q.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
     const items = await sql`
-      select r.share_id as id, r.data->>'name' as name, r.data->>'position' as position, r.data->>'city' as city,
+      select r.share_id as id, ${avatarUrl(sql, 'u')} as avatar, r.data->>'name' as name, r.data->>'position' as position, r.data->>'city' as city,
         r.data->>'salary' as salary, r.data->'skills' as skills, coalesce(r.data->'languages', '[]') as languages, floor(extract(epoch from r.updated_at) * 1000)::float8 as at
-      from resumes r
+      from resumes r join users u on u.id = r.user_id
       where r.open and r.user_id <> ${user.id}
         ${f.stack.length ? sql`and r.data->'skills' ?| ${f.stack}::text[]` : sql``}
         ${f.lang ? sql`and exists (select 1 from jsonb_array_elements(coalesce(r.data->'languages', '[]')) l where lower(l->>'name') = ${f.lang.toLowerCase()})` : sql``}
@@ -36,10 +36,10 @@ export function candidateRoutes(app: FastifyInstance, sql: Sql, notify: Notifier
   app.get<{ Params: { id: string } }>('/cv/:id', async (req) => {
     const id = parse(Uuid, req.params.id);
     const user = await findUser(sql, req);
-    const [row] = await sql<{ data: Resume; open: boolean; mine: boolean; at: number; user_id: string }[]>`
-      select data, open, user_id = ${user?.id ?? null}::uuid as mine, user_id,
-        floor(extract(epoch from updated_at) * 1000)::float8 as at
-      from resumes where share_id = ${id}`;
+    const [row] = await sql<{ data: Resume; open: boolean; mine: boolean; at: number; user_id: string; avatar: string | null }[]>`
+      select r.data, r.open, r.user_id = ${user?.id ?? null}::uuid as mine, r.user_id, ${avatarUrl(sql, 'u')} as avatar,
+        floor(extract(epoch from r.updated_at) * 1000)::float8 as at
+      from resumes r join users u on u.id = r.user_id where r.share_id = ${id}`;
     if (!row || (!row.open && !row.mine)) throw notFound('Резюме нет или его скрыли');
     const vacancies = user && !row.mine
       ? await sql`
@@ -48,7 +48,7 @@ export function candidateRoutes(app: FastifyInstance, sql: Sql, notify: Notifier
           left join applications a on a.vacancy_id = v.id and a.user_id = ${row.user_id}
           where c.owner_id = ${user.id} and v.closed_at is null order by v.posted_at desc limit 300`
       : [];
-    return { id, resume: row.data, open: row.open, mine: row.mine, at: row.at, vacancies };
+    return { id, resume: row.data, avatar: row.avatar, open: row.open, mine: row.mine, at: row.at, vacancies };
   });
 
   /** Работодатель зовёт кандидата первым: появляется отклик со статусом «Интервью» и переписка */

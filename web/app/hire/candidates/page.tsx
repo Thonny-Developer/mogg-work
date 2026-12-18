@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { IoArrowForward, IoSearch } from 'react-icons/io5';
 
+import { Avatar } from '@/components/Avatar';
 import { Empty, Skill, Split } from '@/components/ui';
 import { COMMON_LANGUAGES, levelShort, STACKS } from '@/lib/dict';
 import { ago, groupDigits, plural } from '@/lib/format';
@@ -69,6 +70,7 @@ export default async function Candidates({ searchParams }: { searchParams: Promi
           {items.map((c) => (
             <li key={c.id}>
               <Link href={`/cv/${c.id}`} className="person">
+                <Avatar src={c.avatar} name={c.name} size={56} />
                 <span className="row-body">
                   <strong>{c.name}</strong>
                   <span className="row-note">

@@ -28,13 +28,14 @@ const app = await buildApp(sql, async (to, letter) => {
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 let ip = 1;
-async function call(method: Method, path: string, body?: object, token?: string) {
+async function call(method: Method, path: string, body?: object | Buffer, token?: string, type?: string) {
   const res = await app.inject({
     method, url: `/api${path}`, remoteAddress: `8.8.0.${ip}`,
-    headers: { 'x-client': 'mobile', ...(token && { authorization: `Bearer ${token}` }) },
+    headers: { 'x-client': 'mobile', ...(token && { authorization: `Bearer ${token}` }), ...(type && { 'content-type': type }) },
     ...(body && { payload: body }),
   });
-  return { status: res.statusCode, body: res.body ? res.json() : null, res };
+  const json = String(res.headers['content-type']).startsWith('application/json');
+  return { status: res.statusCode, body: res.body && json ? res.json() : null, res };
 }
 async function signup(email: string) {
   const { ticket } = (await call('POST', '/auth/register', { email, password: 'secret-123', accept: true })).body;
@@ -341,4 +342,38 @@ test('открытое резюме, каталог и приглашение', 
   assert.equal((await call('GET', `/cv/${shareId}`, undefined, employer)).status, 404);
   assert.equal((await call('GET', `/cv/${shareId}`, undefined, seeker)).body.mine, true);
   assert.equal((await call('GET', '/candidates', undefined, employer)).body.items.length, 0);
+});
+
+test('аватарка и сертификаты', async () => {
+  ip++;
+  const seeker = (await signup('files@mail.kz')).body.token;
+  const other = (await signup('files2@mail.kz')).body.token;
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(200, 1)]);
+  const pdf = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(1024 * 1024, 32)]);
+
+  assert.equal((await call('PUT', '/me/avatar', png, undefined, 'image/png')).status, 401);
+  assert.equal((await call('PUT', '/me/avatar', Buffer.from('<svg/>'), seeker, 'image/png')).body.code, 'bad_type');
+  assert.equal((await call('PUT', '/me/avatar', pdf, seeker, 'image/png')).status, 413);
+  const { avatar } = (await call('PUT', '/me/avatar', png, seeker, 'image/png')).body;
+  assert.match(avatar, /^\/api\/files\//);
+  assert.equal((await call('GET', '/auth/me', undefined, seeker)).body.user.avatar, avatar);
+  const file = await call('GET', avatar.slice(4));
+  assert.equal(file.res.headers['content-type'], 'image/png');
+  assert.match(String(file.res.headers['cache-control']), /immutable/);
+  // Новая аватарка заменяет старую
+  const second = (await call('PUT', '/me/avatar', png, seeker, 'image/png')).body.avatar;
+  assert.equal((await call('GET', avatar.slice(4))).status, 404);
+  assert.equal((await call('DELETE', '/me/avatar', undefined, seeker)).status, 204);
+  assert.equal((await call('GET', second.slice(4))).status, 404);
+  assert.equal((await call('GET', '/auth/me', undefined, seeker)).body.user.avatar, null);
+
+  const cert = (await call('POST', '/me/certificates/files', pdf, seeker, 'application/pdf')).body;
+  assert.equal(cert.mime, 'application/pdf');
+  const certificates = [{ id: 'c1', title: 'AWS Cloud Practitioner', issuer: 'Amazon', year: '2025', file: cert.id }];
+  assert.equal((await call('PUT', '/me/resume', { ...RESUME, certificates }, other)).body.code, 'invalid');
+  assert.equal((await call('PUT', '/me/resume', { ...RESUME, certificates: [{ ...certificates[0], year: '25' }] }, seeker)).status, 400);
+  assert.equal((await call('PUT', '/me/resume', { ...RESUME, certificates }, seeker)).status, 200);
+  await call('PUT', '/me/resume', RESUME, seeker);
+  assert.deepEqual((await call('GET', '/me/resume', undefined, seeker)).body.resume.certificates, certificates);
+  assert.equal((await call('GET', `/files/${cert.id}`)).res.headers['content-type'], 'application/pdf');
 });

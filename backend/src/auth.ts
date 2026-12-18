@@ -48,13 +48,17 @@ export async function closeSession(sql: Sql, req: FastifyRequest, reply: Fastify
   reply.clearCookie(COOKIE, { path: '/' });
 }
 
-export type User = { id: string; email: string };
+export type User = { id: string; email: string; avatar: string | null };
+
+/** Адрес аватарки пользователя из таблицы с именем alias */
+export const avatarUrl = (sql: Sql, alias: string) =>
+  sql`case when ${sql(`${alias}.avatar_id`)} is null then null else '/api/files/' || ${sql(`${alias}.avatar_id`)} end`;
 
 export async function findUser(sql: Sql, req: FastifyRequest): Promise<User | null> {
   const token = readToken(req);
   if (!token) return null;
   const [user] = await sql<User[]>`
-    select u.id, u.email from sessions s join users u on u.id = s.user_id
+    select u.id, u.email, ${avatarUrl(sql, 'u')} as avatar from sessions s join users u on u.id = s.user_id
     where s.token_hash = ${digest(token)} and s.expires_at > now()`;
   return user ?? null;
 }

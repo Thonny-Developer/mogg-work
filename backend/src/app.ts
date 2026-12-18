@@ -12,6 +12,7 @@ import { type Notifier, notifier } from './notify.ts';
 import { authRoutes } from './routes/auth.ts';
 import { candidateRoutes } from './routes/candidates.ts';
 import { employerRoutes } from './routes/employer.ts';
+import { fileRoutes } from './routes/files.ts';
 import { seekerRoutes } from './routes/seeker.ts';
 import { threadRoutes } from './routes/threads.ts';
 import { vacancyRoutes } from './routes/vacancies.ts';
@@ -52,7 +53,8 @@ export async function buildApp(sql: Sql, mailer: Mailer | null = smtpMailer()) {
   await app.register(rateLimit, { global: false });
 
   app.addHook('onSend', async (_, reply) => {
-    reply.header('cache-control', 'no-store').header('x-content-type-options', 'nosniff');
+    if (!reply.hasHeader('cache-control')) reply.header('cache-control', 'no-store');
+    reply.header('x-content-type-options', 'nosniff');
   });
 
   await app.register(
@@ -69,6 +71,7 @@ export async function buildApp(sql: Sql, mailer: Mailer | null = smtpMailer()) {
       employerRoutes(api, sql, notices);
       threadRoutes(api, sql, notices);
       candidateRoutes(api, sql, notices);
+      fileRoutes(api, sql);
     },
     { prefix: '/api' },
   );

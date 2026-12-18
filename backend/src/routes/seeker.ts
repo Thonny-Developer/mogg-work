@@ -9,7 +9,7 @@ import { listColumns } from './vacancies.ts';
 
 const writes = { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } };
 const MAX_SEARCHES = 20;
-const KEEP = ['languages'] as const;
+const KEEP = ['languages', 'certificates'] as const;
 
 export function seekerRoutes(app: FastifyInstance, sql: Sql, notify: Notifier) {
   app.get('/me/resume', async (req) => {
@@ -38,6 +38,13 @@ export function seekerRoutes(app: FastifyInstance, sql: Sql, notify: Notifier) {
     // Поля, которых клиент не прислал, берём из сохранённого резюме
     const [old] = await sql<{ data: Resume }[]>`select data from resumes where user_id = ${user.id}`;
     for (const key of KEEP) if (resume[key] === undefined && old?.data[key]) Object.assign(resume, { [key]: old.data[key] });
+    // Прикрепить можно только свой файл
+    const files = [...new Set((resume.certificates ?? []).map((c) => c.file).filter((f): f is string => !!f))];
+    if (files.length) {
+      const [{ n } = { n: 0 }] = await sql<{ n: number }[]>`
+        select count(*)::int as n from files where id = any(${files}::uuid[]) and owner_id = ${user.id} and kind = 'certificate'`;
+      if (n !== files.length) throw new ApiError(400, 'invalid', 'Файл сертификата не найден. Загрузите его ещё раз.', { certificates: 'Файл не найден' });
+    }
     const [row] = await sql<{ open: boolean; share_id: string }[]>`
       insert into resumes (user_id, data) values (${user.id}, ${sql.json(resume)})
       on conflict (user_id) do update set data = excluded.data, updated_at = now()

@@ -7,6 +7,8 @@ import { IoBriefcase, IoDocumentText, IoPaperPlane, IoSearch } from 'react-icons
 import { send } from '@/lib/client';
 import type { User } from '@/lib/types';
 
+import { Avatar } from './Avatar';
+
 const ITEMS = [
   { href: '/vacancies', label: 'Вакансии', icon: IoSearch, also: '/companies' },
   { href: '/applications', label: 'Отклики', icon: IoPaperPlane },
@@ -31,7 +33,10 @@ export function Nav({ user }: { user: User | null }) {
       </nav>
       {user ? (
         <div className="who">
-          <span title={user.email}>{user.email}</span>
+          <Link href="/account" className="me" title="Профиль">
+            <Avatar src={user.avatar} name={user.email} size={36} />
+            <span>{user.email}</span>
+          </Link>
           <button
             className="link"
             onClick={async () => {

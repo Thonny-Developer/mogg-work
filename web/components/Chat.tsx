@@ -10,6 +10,7 @@ import { ago, salaryRange } from '@/lib/format';
 import { fillTemplate, KINDS } from '@/lib/templates';
 import type { Message, ReplyTemplate, Status, Thread } from '@/lib/types';
 
+import { Avatar } from './Avatar';
 import { ResumeSheet } from './ResumeSheet';
 import { Disc, FlyingMark, Mark, Split, StatusLine } from './ui';
 
@@ -87,9 +88,12 @@ export function Chat({ initial, templates, start }: { initial: Thread; templates
             <span><strong>{v.title}</strong><small>{v.company.name}, {salaryRange(v.from, v.to)}</small></span>
           </Link>
           {employer ? (
-            <div>
-              <h1>{t.resume.name || 'Кандидат'}</h1>
-              <p className="pay">{t.resume.position}</p>
+            <div className="who-big">
+              <Avatar src={t.avatar} name={t.resume.name} size={72} />
+              <div>
+                <h1>{t.resume.name || 'Кандидат'}</h1>
+                <p className="pay">{t.resume.position}</p>
+              </div>
             </div>
           ) : (
             <div>
@@ -106,7 +110,7 @@ export function Chat({ initial, templates, start }: { initial: Thread; templates
               <button className="pill pill-white" aria-expanded={showResume} onClick={() => setShowResume((x) => !x)}>
                 {showResume ? 'Скрыть резюме' : 'Показать резюме'} <Disc />
               </button>
-              {showResume && <div className="pop"><ResumeSheet resume={t.resume} /></div>}
+              {showResume && <div className="pop"><ResumeSheet resume={t.resume} avatar={t.avatar} /></div>}
               <Link href={`/hire/${v.id}`} className="link">Все отклики на вакансию</Link>
             </>
           ) : (

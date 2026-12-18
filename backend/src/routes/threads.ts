@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 
-import { requireUser } from '../auth.ts';
+import { avatarUrl, requireUser } from '../auth.ts';
 import type { Sql } from '../db.ts';
 import { notFound, parse } from '../errors.ts';
 import type { Notifier } from '../notify.ts';
@@ -32,16 +32,18 @@ export function threadRoutes(app: FastifyInstance, sql: Sql, notify: Notifier) {
       update applications set
         ${who.employer ? sql`employer_seen_at = now(), status = case when status = 'sent' then 'viewed' else status end` : sql`seeker_seen_at = now()`}
       where id = ${id}
-      returning id, status, invited, resume, floor(extract(epoch from created_at) * 1000)::float8 as at`;
-    const [[vacancy], messages] = await Promise.all([
+      returning id, status, invited, resume, user_id, floor(extract(epoch from created_at) * 1000)::float8 as at`;
+    const [[vacancy], messages, [seeker]] = await Promise.all([
       sql`
         select ${listColumns(sql)} from applications a
         join vacancies v on v.id = a.vacancy_id join companies c on c.id = v.company_id where a.id = ${id}`,
       sql`
         select id, body, author_id = ${user.id} as mine, floor(extract(epoch from created_at) * 1000)::float8 as at
         from messages where application_id = ${id} order by created_at, id limit 2000`,
+      sql<{ avatar: string | null }[]>`select ${avatarUrl(sql, 'users')} as avatar from users where id = ${a!.user_id}`,
     ]);
-    return { ...a, role: who.employer ? 'employer' : 'seeker', vacancy, messages };
+    const { user_id: _, ...rest } = a!;
+    return { ...rest, avatar: seeker?.avatar ?? null, role: who.employer ? 'employer' : 'seeker', vacancy, messages };
   });
 
   app.post<{ Params: { id: string } }>('/applications/:id/messages', writes, async (req, reply) => {
