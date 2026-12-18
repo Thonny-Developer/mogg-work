@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 
-import { blankVacancy, VacancyForm } from '@/components/VacancyForm';
+import { VacancyForm } from '@/components/VacancyForm';
+import { blankVacancy } from '@/lib/vacancyDraft';
 import { load } from '@/lib/server';
 import type { MyVacancy } from '@/lib/types';
 

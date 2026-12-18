@@ -1,7 +1,8 @@
 const COLORS = ['#FF5C8A', '#FFB02E', '#35C46A', '#7C6BFF', '#3FA9FF', '#FF7A45', '#F2D33C', '#2FD0C2'];
 
 function initials(name: string): string {
-  const parts = name.trim().split(/[\s@._-]+/).filter(Boolean);
+  // Для почты берём только имя до @: у seeker@moggwork иначе вышло бы «SM»
+  const parts = (name.includes('@') ? name.split('@')[0]!.slice(0, 1) : name).trim().split(/[\s._-]+/).filter(Boolean);
   return ((parts[0]?.[0] ?? '') + (parts[1]?.[0] ?? '')).toUpperCase() || '?';
 }
 

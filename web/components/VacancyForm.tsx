@@ -7,7 +7,7 @@ import { IoAlertCircle, IoArrowUp } from 'react-icons/io5';
 import { ApiFail, send } from '@/lib/client';
 import { FORMATS, LEVELS, STACKS } from '@/lib/dict';
 import { salaryRange } from '@/lib/format';
-import type { Format, Level } from '@/lib/types';
+import type { VacancyDraft } from '@/lib/vacancyDraft';
 
 import { Field } from './Field';
 import { Chip } from './Filters';
@@ -15,15 +15,6 @@ import { Disc, Skill, Split } from './ui';
 
 const lines = (t: string) => t.split('\n').map((s) => s.trim()).filter(Boolean);
 const digits = (t: string) => t.replace(/\D/g, '');
-
-export type VacancyDraft = {
-  company: string; city: string; title: string; from: string; to: string; format: Format; level: Level; stack: string[];
-  about: string; tasks: string; needs: string;
-};
-
-export const blankVacancy = (company: string, city: string): VacancyDraft => ({
-  company, city, title: '', from: '', to: '', format: 'office', level: 'middle', stack: [], about: '', tasks: '', needs: '',
-});
 
 /** Новая вакансия или правка существующей, если передан editId */
 export function VacancyForm({ initial, editId }: { initial: VacancyDraft; editId?: string }) {
