@@ -95,3 +95,5 @@ export const CandidateQuery = z.object({
 });
 
 export const Invite = z.object({ vacancy: Uuid, message: reply.default('') });
+
+export const Apply = z.object({ letter: text(4000).default('') }).default({ letter: '' });

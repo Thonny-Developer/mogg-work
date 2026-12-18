@@ -65,7 +65,7 @@ export async function buildApp(sql: Sql, mailer: Mailer | null = smtpMailer()) {
       api.get('/legal/terms', async () => LEGAL.terms);
       authRoutes(api, sql, mailer);
       vacancyRoutes(api, sql);
-      seekerRoutes(api, sql);
+      seekerRoutes(api, sql, notices);
       employerRoutes(api, sql, notices);
       threadRoutes(api, sql, notices);
       candidateRoutes(api, sql, notices);

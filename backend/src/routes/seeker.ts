@@ -3,13 +3,14 @@ import type { FastifyInstance } from 'fastify';
 import { requireUser } from '../auth.ts';
 import type { Sql } from '../db.ts';
 import { ApiError, notFound, parse } from '../errors.ts';
-import { Resume, SavedSearch, Uuid, Visibility } from '../schemas.ts';
+import { Apply, Resume, SavedSearch, Uuid, Visibility } from '../schemas.ts';
+import type { Notifier } from '../notify.ts';
 import { listColumns } from './vacancies.ts';
 
 const writes = { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } };
 const MAX_SEARCHES = 20;
 
-export function seekerRoutes(app: FastifyInstance, sql: Sql) {
+export function seekerRoutes(app: FastifyInstance, sql: Sql, notify: Notifier) {
   app.get('/me/resume', async (req) => {
     const user = await requireUser(sql, req);
     const [row] = await sql<{ data: Resume; open: boolean; share_id: string }[]>`
@@ -70,12 +71,21 @@ export function seekerRoutes(app: FastifyInstance, sql: Sql) {
     if (!r?.name || !r.position || !r.contact) {
       throw new ApiError(422, 'resume_incomplete', 'Добавьте в резюме имя, должность и контакт');
     }
-    // Повторное нажатие возвращает уже созданный отклик
-    const [application] = await sql`
-      insert into applications (vacancy_id, user_id, resume) values (${id}, ${user.id}, ${sql.json(r)})
-      on conflict (vacancy_id, user_id) do update set vacancy_id = excluded.vacancy_id
-      returning id, status, floor(extract(epoch from created_at) * 1000)::float8 as at`;
-    return reply.code(201).send(application);
+    const { letter } = parse(Apply, req.body ?? undefined);
+    // Повторное нажатие возвращает уже созданный отклик. Письмо уходит только с первым.
+    const application = await sql.begin(async (tx) => {
+      const [a] = await tx<{ id: string; status: string; at: number; created: boolean }[]>`
+        insert into applications (vacancy_id, user_id, resume, letter, employer_seen_at) values (${id}, ${user.id}, ${tx.json(r)}, ${letter}, '-infinity')
+        on conflict (vacancy_id, user_id) do update set vacancy_id = excluded.vacancy_id
+        returning id, status, floor(extract(epoch from created_at) * 1000)::float8 as at, xmax = 0 as created`;
+      const [m] = a!.created && letter
+        ? await tx<{ id: string }[]>`insert into messages (application_id, author_id, body) values (${a!.id}, ${user.id}, ${letter}) returning id`
+        : [];
+      return { ...a!, message: m?.id };
+    });
+    if (application.message) notify.message(application.message);
+    const { created, message: _, ...rest } = application;
+    return reply.code(created ? 201 : 200).send(rest);
   });
 
   app.delete<{ Params: { id: string } }>('/me/applications/:id', writes, async (req, reply) => {

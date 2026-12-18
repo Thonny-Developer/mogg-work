@@ -434,3 +434,10 @@ a.chip { display: inline-flex; align-items: center; }
 .funnel li { position: relative; display: flex; justify-content: space-between; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 12px; overflow: hidden; background: rgb(255 255 255 / 0.38); font-size: 15px; font-weight: 600; }
 .funnel li > * { position: relative; z-index: 1; }
 .funnel i { position: absolute; inset: 0; z-index: 0; background: var(--white); transform-origin: left; transform: scaleX(var(--w)); transition: transform 0.5s var(--out); }
+
+/* Сопроводительное письмо */
+.apply-form { display: grid; gap: 10px; }
+.apply-form > .link { justify-self: start; padding: 0 12px; color: var(--sky); }
+.apply-form .apply-text { display: block; padding: 4px 12px 8px; }
+.letter { display: grid; gap: 6px; margin-bottom: 12px; padding: 18px 22px; border-radius: 22px; background: var(--sky); color: var(--ink); }
+.letter p { white-space: pre-line; overflow-wrap: anywhere; }

@@ -87,7 +87,7 @@ export function employerRoutes(app: FastifyInstance, sql: Sql, notify: Notifier)
     if (!vacancy) throw notFound('Среди ваших вакансий такой нет');
     const [items, days] = await Promise.all([
       sql`
-        select a.id, a.status, a.invited, a.resume, floor(extract(epoch from a.created_at) * 1000)::float8 as at,
+        select a.id, a.status, a.invited, a.letter, a.resume, floor(extract(epoch from a.created_at) * 1000)::float8 as at,
           (select count(*)::int from messages m where m.application_id = a.id and m.author_id = a.user_id and m.created_at > a.employer_seen_at) as unread
         from applications a where a.vacancy_id = ${id} order by a.created_at desc limit 500`,
       // Последние две недели по дням, пустые дни нулями

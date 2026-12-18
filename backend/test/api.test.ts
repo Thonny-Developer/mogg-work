@@ -44,7 +44,7 @@ const login = async (email: string) => (await call('POST', '/auth/login', { emai
 
 before(async () => {
   await sql.unsafe('drop schema public cascade; create schema public');
-  assert.deepEqual(await migrate(sql), ['001_init.sql', '002_signups.sql', '003_features.sql']);
+  assert.deepEqual(await migrate(sql), ['001_init.sql', '002_signups.sql', '003_features.sql', '004_profile.sql']);
   assert.deepEqual(await migrate(sql), []);
   assert.equal(await seed(sql, 'demo-pass-1'), true);
   assert.equal(await seed(sql, 'demo-pass-1'), false);
@@ -209,7 +209,9 @@ test('переписка, решение с шаблоном и письма', a
   const stranger = await login(DEMO_SEEKER);
   const { id: vacancy } = (await call('POST', '/vacancies', VACANCY, employer)).body;
   await call('PUT', '/me/resume', { ...RESUME, name: 'Дана', contact: 'dana@mail.kz' }, seeker);
-  const { id } = (await call('POST', `/vacancies/${vacancy}/apply`, undefined, seeker)).body;
+  const { id } = (await call('POST', `/vacancies/${vacancy}/apply`, { letter: 'Давно слежу за вашим продуктом.' }, seeker)).body;
+  // Повтор не дублирует письмо
+  assert.equal((await call('POST', `/vacancies/${vacancy}/apply`, { letter: 'Ещё раз' }, seeker)).status, 200);
 
   // Просмотры: свои не считаются
   await call('GET', `/vacancies/${vacancy}`, undefined, employer);
@@ -219,6 +221,8 @@ test('переписка, решение с шаблоном и письма', a
   assert.equal(inbox.views.total, 2);
   assert.equal(inbox.views.days.length, 14);
   assert.equal(inbox.views.days.at(-1), 2);
+  assert.equal(inbox.items[0].letter, 'Давно слежу за вашим продуктом.');
+  assert.equal(inbox.items[0].unread, 1);
 
   assert.equal((await call('GET', `/applications/${id}/thread`, undefined, stranger)).status, 404);
   assert.equal((await call('POST', `/applications/${id}/messages`, { body: '  ' }, seeker)).status, 400);
@@ -227,12 +231,13 @@ test('переписка, решение с шаблоном и письма', a
   await app.notices.idle();
   // Два сообщения подряд дают одно письмо
   assert.equal(notices.filter((n) => n.to === 'hr@mail.kz').length, 1);
-  assert.equal((await call('GET', '/me/vacancies', undefined, employer)).body.items[0].unread, 2);
+  assert.equal((await call('GET', '/me/vacancies', undefined, employer)).body.items[0].unread, 3);
 
   const thread = (await call('GET', `/applications/${id}/thread`, undefined, employer)).body;
   assert.equal(thread.role, 'employer');
   assert.equal(thread.status, 'viewed');
-  assert.equal(thread.messages.length, 2);
+  assert.equal(thread.messages.length, 3);
+  assert.equal(thread.messages[0].body, 'Давно слежу за вашим продуктом.');
   assert.equal(thread.messages[0].mine, false);
   assert.equal((await call('GET', '/me/vacancies', undefined, employer)).body.items[0].unread, 0);
 
@@ -256,7 +261,7 @@ test('переписка, решение с шаблоном и письма', a
   const own = (await call('GET', '/me/applications', undefined, seeker)).body.items[0];
   assert.equal(own.status, 'rejected');
   assert.equal(own.unread, 1);
-  assert.equal((await call('GET', `/applications/${id}/thread`, undefined, seeker)).body.messages.length, 3);
+  assert.equal((await call('GET', `/applications/${id}/thread`, undefined, seeker)).body.messages.length, 4);
   assert.equal((await call('GET', '/me/applications', undefined, seeker)).body.items[0].unread, 0);
 });
 

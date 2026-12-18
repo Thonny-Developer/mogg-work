@@ -19,6 +19,8 @@ export function Apply({ vacancy: v, signedIn }: { vacancy: Vacancy; signedIn: bo
   const [error, setError] = useState('');
   const [needResume, setNeedResume] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [writing, setWriting] = useState(false);
+  const [letter, setLetter] = useState('');
 
   const run = async (job: () => Promise<void>) => {
     setBusy(true);
@@ -86,13 +88,26 @@ export function Apply({ vacancy: v, signedIn }: { vacancy: Vacancy; signedIn: bo
   } else if (!signedIn) {
     body = <Link href={`/login?next=/vacancies/${v.id}`} className="pill pill-sky">Войти и откликнуться <Disc /></Link>;
   } else {
+    const apply = () =>
+      run(async () => setApplication(await send<NonNullable<Vacancy['application']>>('POST', `/vacancies/${v.id}/apply`, { letter: letter.trim() })));
     body = (
-      <button
-        className="pill pill-sky" disabled={busy}
-        onClick={() => run(async () => setApplication(await send<NonNullable<Vacancy['application']>>('POST', `/vacancies/${v.id}/apply`)))}
-      >
-        {busy ? 'Отправляем' : 'Откликнуться'} <Disc><IoArrowUp /></Disc>
-      </button>
+      <div className="apply-form">
+        {writing ? (
+          <div className="pop">
+            <label className="apply-text" htmlFor="letter">Сопроводительное письмо</label>
+            <textarea
+              id="letter" className="reply" rows={5} maxLength={4000} value={letter} autoFocus
+              placeholder="Почему вам интересна эта работа и чем вы будете полезны"
+              onChange={(e) => setLetter(e.target.value)}
+            />
+          </div>
+        ) : (
+          <button className="link" onClick={() => setWriting(true)}>Добавить сопроводительное письмо</button>
+        )}
+        <button className="pill pill-sky" disabled={busy} onClick={apply}>
+          {busy ? 'Отправляем' : letter.trim() ? 'Откликнуться с письмом' : 'Откликнуться'} <Disc><IoArrowUp /></Disc>
+        </button>
+      </div>
     );
   }
   return <div className="apply">{body}{error && <p className="fail" role="alert">{error}</p>}</div>;
