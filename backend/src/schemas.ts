@@ -148,3 +148,5 @@ export const Resolve = z.object({
   target: Uuid,
   action: z.enum(['hide', 'dismiss']),
 });
+
+export const SalaryQuery = z.object({ stack: z.enum(STACKS).optional().catch(undefined) });

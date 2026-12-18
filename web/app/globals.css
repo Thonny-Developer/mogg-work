@@ -523,3 +523,23 @@ a.chip { display: inline-flex; align-items: center; }
 .sheet .moderation, .sheet .moderation .link, .sheet .report, .sheet .report .link { color: var(--ink); }
 .sheet .moderation .muted { color: var(--sky-text); }
 .sheet h2 + .stack-l { margin-top: 16px; }
+
+/* Зарплаты */
+.chip-link { display: inline-flex; align-items: center; }
+.salary-levels { display: grid; gap: 28px; margin-top: 20px; }
+.salary-levels li { display: grid; gap: 10px; }
+.salary-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; align-items: baseline; }
+.salary-head strong { font-size: 20px; font-weight: 800; }
+.salary-bar { position: relative; height: 14px; border-radius: 99px; background: var(--raised); }
+.salary-bar::before { content: ''; position: absolute; inset: 0 calc(100% - var(--to)) 0 var(--from); border-radius: 99px; background: var(--sky); }
+.salary-bar i { position: absolute; top: -5px; bottom: -5px; left: var(--mid); width: 4px; margin-left: -2px; border-radius: 2px; background: var(--white); }
+.sheet .salary-levels .muted { color: var(--ink-text); }
+.sheet .salary-levels .inline { color: var(--sky); }
+.salary-table-title { margin-top: 48px; }
+.salary-table-wrap { overflow-x: auto; margin-top: 16px; }
+.salary-table { width: 100%; border-collapse: collapse; font-size: 15px; }
+.salary-table th, .salary-table td { padding: 10px 12px; text-align: right; border-bottom: 1px solid var(--raised); white-space: nowrap; }
+.salary-table th:first-child { text-align: left; }
+.salary-table thead th { color: var(--ink-text); font-weight: 600; }
+.salary-table td { font-variant-numeric: tabular-nums; }
+.salary-table tbody th a { text-decoration: underline; text-underline-offset: 3px; }

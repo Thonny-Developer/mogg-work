@@ -31,7 +31,10 @@ export default async function Home() {
         </div>
         <div className="rows-2">{page.items.map((v) => <VacancyRow key={v.id} vacancy={v} />)}</div>
 
-        <h2 className="stacks-title">Что ищут компании</h2>
+        <div className="head stacks-title">
+          <h2>Что ищут компании</h2>
+          <Link href="/salaries" className="link">Зарплаты по стеку</Link>
+        </div>
         <ul className="stacks">
           {stacks.items.map((s) => (
             <li key={s.name}>

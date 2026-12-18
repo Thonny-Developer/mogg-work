@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { findUser } from '../auth.ts';
 import type { Sql } from '../db.ts';
 import { notFound, parse } from '../errors.ts';
-import { Uuid, VacancyQuery } from '../schemas.ts';
+import { SalaryQuery, Uuid, VacancyQuery } from '../schemas.ts';
 
 /** Гистограмма зарплат: 12 ступеней по 200 тыс., первая начинается с 200 */
 const STEPS = 12;
@@ -98,6 +98,32 @@ export function vacancyRoutes(app: FastifyInstance, sql: Sql) {
         v.posted_at desc
       limit 4`;
     return { items };
+  });
+
+  /**
+   * Зарплаты по уровню: вилки вакансий за год, кроме снятых модератором.
+   * Нижняя граница — четверть вакансий платит меньше, верхняя — четверть платит больше. Всё в тысячах тенге.
+   */
+  app.get('/salaries', async (req) => {
+    const { stack } = parse(SalaryQuery, req.query);
+    const fresh = sql`v.posted_at > now() - interval '365 days' and v.blocked_reason is null`;
+    const [levels, stacks] = await Promise.all([
+      sql`
+        select v.level, count(*)::int as n,
+          round(percentile_cont(0.25) within group (order by v.salary_from))::int as low,
+          round(percentile_cont(0.5) within group (order by (v.salary_from + v.salary_to) / 2.0))::int as mid,
+          round(percentile_cont(0.75) within group (order by v.salary_to))::int as high
+        from vacancies v
+        where ${fresh} ${stack ? sql`and ${stack} = any(v.stack)` : sql``}
+        group by v.level`,
+      sql`
+        select s.name, v.level, count(*)::int as n,
+          round(percentile_cont(0.5) within group (order by (v.salary_from + v.salary_to) / 2.0))::int as mid
+        from vacancies v cross join lateral unnest(v.stack) as s(name)
+        where ${fresh}
+        group by s.name, v.level`,
+    ]);
+    return { levels, stacks };
   });
 
   /** Для карты сайта: только открытые вакансии и компании, у которых они есть */
