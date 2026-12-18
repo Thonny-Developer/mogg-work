@@ -5,11 +5,12 @@ import { groupDigits } from '@/lib/format';
 import type { Resume, Verified } from '@/lib/types';
 
 import { Avatar } from './Avatar';
+import { TelegramButton } from './TelegramButton';
 
 import { Skill } from './ui';
 
 /** Резюме в том виде, в котором его получает работодатель */
-export function ResumeSheet({ resume: r, avatar, verified = [] }: { resume: Resume; avatar?: string | null; verified?: Verified[] }) {
+export function ResumeSheet({ resume: r, avatar, verified = [], telegram = null }: { resume: Resume; avatar?: string | null; verified?: Verified[]; telegram?: string | null }) {
   const jobs = r.experience.filter((e) => e.role || e.company);
   return (
     <div className="paper">
@@ -20,6 +21,7 @@ export function ResumeSheet({ resume: r, avatar, verified = [] }: { resume: Resu
         {r.position && <strong>{r.position}</strong>}
         {r.salary && <strong>от {groupDigits(Number(r.salary) * 1000)} ₸</strong>}
         <p className="muted">{[r.city, r.contact].filter(Boolean).join(', ')}</p>
+        {telegram && <TelegramButton username={telegram} />}
         </div>
       </header>
       {r.skills.length > 0 && <ul className="tags">{r.skills.map((s) => <Skill key={s} name={s} />)}</ul>}

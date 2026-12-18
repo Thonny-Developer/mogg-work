@@ -8,7 +8,7 @@ import { ApiError, parse } from '../errors.ts';
 import { LEGAL_VERSION } from '../legal.ts';
 import { CODE_MINUTES, codeLetter, type Mailer } from '../mail.ts';
 import type { TelegramBot } from '../telegram.ts';
-import { Credentials, Forgot, Notifications, PasswordReset, Registration, Ticket, Unsubscribe, Verification } from '../schemas.ts';
+import { Credentials, Forgot, Notifications, PasswordReset, Registration, Ticket, Unsubscribe, Verification, Visibility } from '../schemas.ts';
 
 // Подбор пароля: не больше десяти попыток в минуту с одного адреса
 const limit = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } };
@@ -212,8 +212,9 @@ export function authRoutes(app: FastifyInstance, sql: Sql, mailer: Mailer | null
   /** Telegram: включён ли бот на сервере и привязан ли чат */
   app.get('/me/telegram', async (req) => {
     const user = await requireUser(sql, req);
-    const [row] = await sql<{ linked: boolean }[]>`select telegram_chat_id is not null as linked from users where id = ${user.id}`;
-    return { enabled: telegram.ready, linked: !!row?.linked };
+    const [row] = await sql<{ linked: boolean; username: string | null; public: boolean }[]>`
+      select telegram_chat_id is not null as linked, telegram_username as username, telegram_public as public from users where id = ${user.id}`;
+    return { enabled: telegram.ready, linked: !!row?.linked, username: row?.linked ? row.username : null, public: !!row?.public };
   });
 
   /** Ссылка на бота с одноразовым кодом. Код живёт 15 минут. */
@@ -227,8 +228,16 @@ export function authRoutes(app: FastifyInstance, sql: Sql, mailer: Mailer | null
 
   app.delete('/me/telegram', limit, async (req, reply) => {
     const user = await requireUser(sql, req);
-    await sql`update users set telegram_chat_id = null, telegram_link_token = null where id = ${user.id}`;
+    await sql`update users set telegram_chat_id = null, telegram_username = null, telegram_link_token = null where id = ${user.id}`;
     return reply.code(204).send();
+  });
+
+  /** Показывать ли подтверждённый Telegram в резюме и переписке */
+  app.put('/me/telegram/visibility', limit, async (req) => {
+    const user = await requireUser(sql, req);
+    const { open } = parse(Visibility, req.body);
+    await sql`update users set telegram_public = ${open} where id = ${user.id}`;
+    return { public: open };
   });
 
   app.get('/me/notifications', async (req) => {

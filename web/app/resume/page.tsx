@@ -10,6 +10,6 @@ export const metadata: Metadata = { title: 'Резюме' };
 
 export default async function ResumePage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   const { next } = await searchParams;
-  const [{ resume, open, shareId, verified }, user] = await Promise.all([load<MyResume>('/me/resume', '/resume'), getUser()]);
-  return <ResumeEditor initial={resume ?? EMPTY_RESUME} avatar={user?.avatar ?? null} share={{ open, shareId }} verified={verified ?? []} next={typeof next === 'string' ? safeNext(next) : null} />;
+  const [{ resume, open, shareId, verified, telegram }, user] = await Promise.all([load<MyResume>('/me/resume', '/resume'), getUser()]);
+  return <ResumeEditor initial={resume ?? EMPTY_RESUME} avatar={user?.avatar ?? null} share={{ open, shareId }} verified={verified ?? []} telegram={telegram ?? null} next={typeof next === 'string' ? safeNext(next) : null} />;
 }

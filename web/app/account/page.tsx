@@ -15,7 +15,7 @@ export default async function AccountPage() {
   if (!user) redirect('/login?next=/account');
   const [notify, telegram] = await Promise.all([
     load<{ status: boolean; messages: boolean; searches: boolean }>('/me/notifications', '/account'),
-    load<{ enabled: boolean; linked: boolean }>('/me/telegram', '/account'),
+    load<{ enabled: boolean; linked: boolean; username: string | null; public: boolean }>('/me/telegram', '/account'),
   ]);
   return (
     <Split

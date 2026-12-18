@@ -61,7 +61,7 @@ const login = async (email: string) => (await call('POST', '/auth/login', { emai
 
 before(async () => {
   await sql.unsafe('drop schema public cascade; create schema public');
-  assert.deepEqual(await migrate(sql), ['001_init.sql', '002_signups.sql', '003_features.sql', '004_profile.sql', '005_account.sql', '006_moderation.sql', '007_reviews.sql', '008_telegram.sql', '009_quizzes.sql']);
+  assert.deepEqual(await migrate(sql), ['001_init.sql', '002_signups.sql', '003_features.sql', '004_profile.sql', '005_account.sql', '006_moderation.sql', '007_reviews.sql', '008_telegram.sql', '009_quizzes.sql', '010_telegram_public.sql']);
   assert.deepEqual(await migrate(sql), []);
   assert.equal(await seed(sql, 'demo-pass-1'), true);
   assert.equal(await seed(sql, 'demo-pass-1'), false);
@@ -626,7 +626,7 @@ test('уведомления в Telegram', async () => {
   ip++;
   const seeker = (await signup('tg@mail.kz')).body.token;
   const employer = (await signup('tg-boss@mail.kz')).body.token;
-  assert.deepEqual((await call('GET', '/me/telegram', undefined, seeker)).body, { enabled: true, linked: false });
+  assert.deepEqual((await call('GET', '/me/telegram', undefined, seeker)).body, { enabled: true, linked: false, username: null, public: false });
   const { url } = (await call('POST', '/me/telegram/link', undefined, seeker)).body;
   const token = url.match(/^https:\/\/t\.me\/mogg_test_bot\?start=([0-9a-f-]{36})$/)[1];
 
@@ -723,4 +723,32 @@ test('тесты по языкам: баллы, нарушения, пересд
   const row = (await call('GET', '/quizzes', undefined, seeker)).body.items.find((i: { id: string }) => i.id === 'java').levels[1];
   assert.ok(row.retryAt);
   assert.equal(row.last.status, 'failed');
+});
+
+test('подтверждённый Telegram в резюме и переписке', async () => {
+  ip++;
+  const seeker = (await signup('tg-public@mail.kz')).body.token;
+  const employer = (await signup('tg-public-boss@mail.kz')).body.token;
+  const token = (await call('POST', '/me/telegram/link', undefined, seeker)).body.url.split('=')[1];
+  await app.telegram.handle({ update_id: 10, message: { chat: { id: 9001, type: 'private' }, from: { id: 9001, username: 'aigerim_dev' }, text: `/start ${token}` } });
+  assert.match(tg.at(-1)!.text, /@aigerim_dev подтверждён/);
+  assert.deepEqual((await call('GET', '/me/telegram', undefined, seeker)).body, { enabled: true, linked: true, username: 'aigerim_dev', public: false });
+
+  await call('PUT', '/me/resume', { ...RESUME, name: 'Айгерим' }, seeker);
+  const { id: vacancy } = (await call('POST', '/vacancies', VACANCY, employer)).body;
+  const { id } = (await call('POST', `/vacancies/${vacancy}/apply`, undefined, seeker)).body;
+  // Пока не включён показ, работодатель Telegram не видит
+  assert.equal((await call('GET', `/applications/${id}/thread`, undefined, employer)).body.telegram, null);
+  assert.equal((await call('PUT', '/me/telegram/visibility', { open: true }, seeker)).status, 200);
+  assert.equal((await call('GET', `/applications/${id}/thread`, undefined, employer)).body.telegram, 'aigerim_dev');
+  assert.equal((await call('GET', `/applications/${id}/thread`, undefined, seeker)).body.telegram, null);
+  const applicants = (await call('GET', `/me/vacancies/${vacancy}/applications`, undefined, employer)).body;
+  assert.equal((applicants.items ?? applicants)[0].telegram, 'aigerim_dev');
+
+  // Сменил имя в Telegram — обновилось по первому сообщению
+  await app.telegram.handle({ update_id: 11, message: { chat: { id: 9001, type: 'private' }, from: { id: 9001, username: 'aigerim_new' }, text: 'привет' } });
+  assert.equal((await call('GET', `/applications/${id}/thread`, undefined, employer)).body.telegram, 'aigerim_new');
+  // Отвязал — пропал отовсюду
+  await call('DELETE', '/me/telegram', undefined, seeker);
+  assert.equal((await call('GET', `/applications/${id}/thread`, undefined, employer)).body.telegram, null);
 });

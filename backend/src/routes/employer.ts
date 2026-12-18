@@ -6,6 +6,7 @@ import type { Sql } from '../db.ts';
 import { ApiError, notFound, parse } from '../errors.ts';
 import type { Notifier } from '../notify.ts';
 import { CompanyProfile, NewVacancy, StatusChange, Template, Uuid } from '../schemas.ts';
+import { publicTelegram } from '../telegram.ts';
 import { verifiedSql } from './quizzes.ts';
 import { listColumns } from './vacancies.ts';
 
@@ -113,7 +114,7 @@ export function employerRoutes(app: FastifyInstance, sql: Sql, notify: Notifier)
     if (!vacancy) throw notFound('Среди ваших вакансий такой нет');
     const [items, days] = await Promise.all([
       sql`
-        select a.id, a.status, a.invited, a.letter, a.resume, ${avatarUrl(sql, 'u')} as avatar, ${verifiedSql(sql, 'a.user_id')} as verified,
+        select a.id, a.status, a.invited, a.letter, a.resume, ${avatarUrl(sql, 'u')} as avatar, ${verifiedSql(sql, 'a.user_id')} as verified, ${publicTelegram(sql, 'u')} as telegram,
           floor(extract(epoch from a.created_at) * 1000)::float8 as at,
           (select count(*)::int from messages m where m.application_id = a.id and m.author_id = a.user_id and m.created_at > a.employer_seen_at) as unread
         from applications a join users u on u.id = a.user_id where a.vacancy_id = ${id} order by a.created_at desc limit 500`,

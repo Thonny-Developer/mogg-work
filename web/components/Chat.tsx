@@ -13,6 +13,7 @@ import type { Message, ReplyTemplate, Status, Thread } from '@/lib/types';
 import { Avatar } from './Avatar';
 import { InterviewSlots } from './InterviewSlots';
 import { ResumeSheet } from './ResumeSheet';
+import { TelegramButton } from './TelegramButton';
 import { Disc, FlyingMark, Mark, Split, StatusLine } from './ui';
 
 export type Mode = 'message' | 'interview' | 'reject';
@@ -102,6 +103,7 @@ export function Chat({ initial, templates, start }: { initial: Thread; templates
               <p className="muted">{v.format === 'remote' ? FORMATS.remote : `${v.city}, ${FORMATS[v.format].toLowerCase()}`}</p>
             </div>
           )}
+          {t.telegram && <TelegramButton username={t.telegram} label={employer ? 'Написать кандидату в Telegram' : 'Написать работодателю в Telegram'} />}
           <div className="chat-status">
             <StatusLine status={t.status} note={ago(t.at)} />
             {t.invited && <span className="muted">{employer ? 'Вы позвали кандидата сами' : 'Работодатель нашёл вас по резюме'}</span>}
@@ -116,7 +118,7 @@ export function Chat({ initial, templates, start }: { initial: Thread; templates
               <button className="pill pill-white" aria-expanded={showResume} onClick={() => setShowResume((x) => !x)}>
                 {showResume ? 'Скрыть резюме' : 'Показать резюме'} <Disc />
               </button>
-              {showResume && <div className="pop"><ResumeSheet resume={t.resume} avatar={t.avatar} /></div>}
+              {showResume && <div className="pop"><ResumeSheet resume={t.resume} avatar={t.avatar} telegram={t.telegram} /></div>}
               <Link href={`/hire/${v.id}`} className="link">Все отклики на вакансию</Link>
             </>
           ) : (

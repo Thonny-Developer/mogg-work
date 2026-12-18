@@ -57,7 +57,7 @@ export function Applicants({ initial }: { initial: Applicant[] }) {
               <div className="fold" data-open={on} inert={!on}>
                 <div>
                   {a.letter && <blockquote className="letter"><strong>Сопроводительное письмо</strong><p>{a.letter}</p></blockquote>}
-                  <ResumeSheet resume={a.resume} avatar={a.avatar} verified={a.verified} />
+                  <ResumeSheet resume={a.resume} avatar={a.avatar} verified={a.verified} telegram={a.telegram} />
                   <div className="apply-line">
                     <Link href={`/chat/${a.id}`} className="pill pill-sky">Переписка <Disc><IoChatbubbles /></Disc></Link>
                     {a.status !== 'interview' && <Link href={`/chat/${a.id}?do=interview`} className="link">Пригласить</Link>}

@@ -43,7 +43,10 @@ export function telegramText(n: Notice): { text: string; button?: { text: string
   return { text: parts.join('\n\n'), ...(https && { button: { text: n.action.label, url: n.action.url } }) };
 }
 
-type Update = { update_id: number; message?: { chat: { id: number; type: string }; text?: string } };
+type Update = { update_id: number; message?: { chat: { id: number; type: string }; from?: { id: number; username?: string }; text?: string } };
+
+/** Имя в Telegram подходит для ссылки t.me/имя */
+const username = (u?: string) => (u && /^[A-Za-z0-9_]{5,32}$/.test(u) ? u : null);
 
 export function telegramBot(sql: Sql, api: TelegramApi | null, log: FastifyBaseLogger) {
   let name = '';
@@ -62,23 +65,33 @@ export function telegramBot(sql: Sql, api: TelegramApi | null, log: FastifyBaseL
     const m = u.message;
     if (!m?.text || m.chat.type !== 'private') return;
     const [command, arg = ''] = m.text.trim().split(/\s+/, 2);
+    const name = username(m.from?.username);
+    // Имя в Telegram могли сменить: обновляем при каждом сообщении
+    await sql`update users set telegram_username = ${name} where telegram_chat_id = ${m.chat.id} and telegram_username is distinct from ${name}`;
     if (command === '/start' && /^[0-9a-f-]{36}$/.test(arg)) {
       const [user] = await sql.begin(async (tx) => {
         // Один чат — один аккаунт: прежняя привязка этого чата снимается
-        await tx`update users set telegram_chat_id = null where telegram_chat_id = ${m.chat.id}`;
+        await tx`update users set telegram_chat_id = null, telegram_username = null where telegram_chat_id = ${m.chat.id}`;
         return tx<{ email: string }[]>`
-          update users set telegram_chat_id = ${m.chat.id}, telegram_link_token = null, telegram_link_expires = null
+          update users set telegram_chat_id = ${m.chat.id}, telegram_username = ${name}, telegram_link_token = null, telegram_link_expires = null
           where telegram_link_token = ${arg} and telegram_link_expires > now() returning email`;
       });
+      const hint = name
+        ? `Ваш Telegram @${name} подтверждён. Чтобы работодатели могли написать вам сюда, включите показ в профиле на сайте.`
+        : 'Чтобы работодатели могли написать вам в Telegram, задайте имя пользователя в настройках Telegram и отправьте мне любое сообщение.';
       await say(m.chat.id, user
-        ? `Готово, уведомления для ${escape(user.email)} будут приходить сюда. Какие именно, настраивается в профиле на сайте.\n\nОтключить: /stop`
+        ? `Готово, уведомления для ${escape(user.email)} будут приходить сюда.\n\n${hint}\n\nОтключить: /stop`
         : 'Ссылка устарела. Откройте профиль на сайте и нажмите «Подключить Telegram» ещё раз.');
       return;
     }
     if (command === '/stop') {
-      const rows = await sql`update users set telegram_chat_id = null where telegram_chat_id = ${m.chat.id} returning id`;
+      const rows = await sql`update users set telegram_chat_id = null, telegram_username = null where telegram_chat_id = ${m.chat.id} returning id`;
       await say(m.chat.id, rows.length ? 'Уведомления отключены. Подключить снова можно в профиле на сайте.' : 'Этот чат не привязан к аккаунту.');
       return;
+    }
+    if (name) {
+      const [linked] = await sql`select 1 from users where telegram_chat_id = ${m.chat.id}`;
+      if (linked) return say(m.chat.id, `Имя @${name} сохранено.`);
     }
     await say(m.chat.id, 'Я присылаю уведомления Mogg Work: ответы на отклики, сообщения и новые вакансии. Подключить: профиль на сайте, кнопка «Подключить Telegram».');
   }
@@ -135,7 +148,7 @@ export function telegramBot(sql: Sql, api: TelegramApi | null, log: FastifyBaseL
         await say(u.chat, text, button);
       } catch (err) {
         if (err instanceof TelegramError && err.code === 403) {
-          await sql`update users set telegram_chat_id = null where telegram_chat_id = ${u.chat}`;
+          await sql`update users set telegram_chat_id = null, telegram_username = null where telegram_chat_id = ${u.chat}`;
           return;
         }
         throw err;
@@ -147,3 +160,8 @@ export function telegramBot(sql: Sql, api: TelegramApi | null, log: FastifyBaseL
 }
 
 export type TelegramBot = ReturnType<typeof telegramBot>;
+
+/** Подтверждённый Telegram пользователя из таблицы alias, если он сам разрешил показ */
+export const publicTelegram = (sql: Sql, alias: string) => sql`
+  case when ${sql(`${alias}.telegram_public`)} and ${sql(`${alias}.telegram_chat_id`)} is not null
+    then ${sql(`${alias}.telegram_username`)} end`;

@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 
 import { avatarUrl, requireUser } from '../auth.ts';
+import { publicTelegram } from '../telegram.ts';
 import type { Sql } from '../db.ts';
 import { ApiError, notFound, parse } from '../errors.ts';
 import { almaty, interviewIcs } from '../ics.ts';
@@ -46,11 +47,16 @@ export function threadRoutes(app: FastifyInstance, sql: Sql, notify: Notifier) {
       sql`
         select id, body, author_id = ${user.id} as mine, floor(extract(epoch from created_at) * 1000)::float8 as at
         from messages where application_id = ${id} order by created_at, id limit 2000`,
-      sql<{ avatar: string | null }[]>`select ${avatarUrl(sql, 'users')} as avatar from users where id = ${a!.user_id}`,
+      // Telegram собеседника: работодатель видит кандидата, кандидат — работодателя
+      sql<{ avatar: string | null; telegram: string | null }[]>`
+        select ${avatarUrl(sql, 'u')} as avatar, ${publicTelegram(sql, who.employer ? 'u' : 'o')} as telegram
+        from applications ap join users u on u.id = ap.user_id
+        join vacancies v on v.id = ap.vacancy_id join companies c on c.id = v.company_id join users o on o.id = c.owner_id
+        where ap.id = ${id}`,
       slotList(id),
     ]);
     const { user_id: _, ...rest } = a!;
-    return { ...rest, avatar: seeker?.avatar ?? null, role: who.employer ? 'employer' : 'seeker', vacancy, messages, slots };
+    return { ...rest, avatar: seeker?.avatar ?? null, telegram: seeker?.telegram ?? null, role: who.employer ? 'employer' : 'seeker', vacancy, messages, slots };
   });
 
   app.post<{ Params: { id: string } }>('/applications/:id/messages', writes, async (req, reply) => {

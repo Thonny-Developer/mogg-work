@@ -21,7 +21,7 @@ type Save = 'saved' | 'saving' | 'failed';
 
 type Share = { open: boolean; shareId: string | null };
 
-export function ResumeEditor({ initial, next, share: initialShare, avatar, verified }: { initial: Resume; next: string | null; share: Share; avatar: string | null; verified: Verified[] }) {
+export function ResumeEditor({ initial, next, share: initialShare, avatar, verified, telegram }: { initial: Resume; next: string | null; share: Share; avatar: string | null; verified: Verified[]; telegram: string | null }) {
   const [share, setShare] = useState(initialShare);
   const [shareError, setShareError] = useState('');
   const [r, setR] = useState(initial);
@@ -173,7 +173,7 @@ export function ResumeEditor({ initial, next, share: initialShare, avatar, verif
     >
       <div className="sticky">
         <h2>Как увидит работодатель</h2>
-        <ResumeSheet resume={r} avatar={avatar} verified={verified} />
+        <ResumeSheet resume={r} avatar={avatar} verified={verified} telegram={telegram} />
         {next && ready && save === 'saved' && <Link href={next} className="pill pill-sky pop">Вернуться к вакансии <Disc /></Link>}
       </div>
     </Split>

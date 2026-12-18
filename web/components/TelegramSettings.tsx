@@ -1,11 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { IoPaperPlaneOutline } from 'react-icons/io5';
+import { IoCheckmarkCircle, IoPaperPlaneOutline } from 'react-icons/io5';
 
 import { send } from '@/lib/client';
 
-type State = { enabled: boolean; linked: boolean };
+type State = { enabled: boolean; linked: boolean; username: string | null; public: boolean };
 
 /** Привязка Telegram: бот получает одноразовый код из ссылки и запоминает чат */
 export function TelegramSettings({ initial }: { initial: State }) {
@@ -28,8 +28,30 @@ export function TelegramSettings({ initial }: { initial: State }) {
       <h2><IoPaperPlaneOutline aria-hidden /> Telegram</h2>
       {state.linked ? (
         <>
+          {state.username ? (
+            <p className="tg-verified"><IoCheckmarkCircle aria-hidden /> <span><strong>@{state.username}</strong> подтверждён</span></p>
+          ) : (
+            <p className="muted">В Telegram не задано имя пользователя, поэтому кнопку «Написать в Telegram» показать нельзя. Задайте имя в настройках Telegram и отправьте боту любое сообщение.</p>
+          )}
           <p>Уведомления приходят в Telegram вместе с письмами. Какие именно, решают переключатели выше.</p>
-          <button className="link" onClick={() => act(async () => { await send('DELETE', '/me/telegram'); setState({ ...state, linked: false }); })}>Отключить</button>
+          {state.username && (
+            <label className="check">
+              <input type="checkbox" checked={state.public} onChange={(e) => {
+                const open = e.target.checked;
+                setState((s) => ({ ...s, public: open }));
+                act(async () => {
+                  try {
+                    await send('PUT', '/me/telegram/visibility', { open });
+                  } catch (err) {
+                    setState((s) => ({ ...s, public: !open }));
+                    throw err;
+                  }
+                });
+              }} />
+              <span><strong>Кнопка «Написать в Telegram»</strong><br /><span className="muted">Появится в вашем резюме и в переписке по откликам. Нажав её, собеседник сразу попадёт в чат с вами.</span></span>
+            </label>
+          )}
+          <button className="link" onClick={() => act(async () => { await send('DELETE', '/me/telegram'); setState({ ...state, linked: false, username: null }); })}>Отключить Telegram</button>
         </>
       ) : waiting ? (
         <>
@@ -43,7 +65,7 @@ export function TelegramSettings({ initial }: { initial: State }) {
         </>
       ) : (
         <>
-          <p>Ответы на отклики, сообщения и новые вакансии будут приходить в чат с ботом.</p>
+          <p>Подтвердите свой Telegram: ответы на отклики и сообщения будут приходить в чат с ботом, а в резюме можно включить кнопку «Написать в Telegram».</p>
           <button className="pill pill-white" onClick={() => act(async () => {
             // Окно открываем сразу: после await браузер может счесть его всплывающим и заблокировать
             const tab = window.open('', '_blank');
@@ -51,7 +73,7 @@ export function TelegramSettings({ initial }: { initial: State }) {
             if (tab) tab.location.href = url;
             else window.location.href = url;
             setWaiting(true);
-          })}>Подключить Telegram</button>
+          })}>Подтвердить Telegram</button>
         </>
       )}
       {error && <p className="field-error" role="alert">{error}</p>}

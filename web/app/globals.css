@@ -604,3 +604,11 @@ a.chip { display: inline-flex; align-items: center; }
 .quiz-warning .quiz-box { max-width: 480px; padding: 28px; border-radius: 28px; background: var(--white); }
 .quiz-warning-icon { font-size: 40px; color: var(--error); }
 .quiz-level > div:first-child { display: grid; gap: 2px; }
+.tg-btn {
+  display: inline-flex; align-items: center; gap: 8px; justify-self: start; align-self: start; min-height: 44px; margin-top: 8px; padding: 0 18px;
+  border-radius: 99px; background: #229ed9; color: var(--white); font-weight: 600; font-size: 15px; transition: transform 0.12s var(--out);
+}
+.tg-btn:active { transform: scale(0.97); }
+.tg-btn svg { font-size: 20px; }
+.tg-verified { display: flex; align-items: center; gap: 8px; }
+.tg-verified svg { color: #229ed9; font-size: 22px; flex: none; }
