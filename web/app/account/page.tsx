@@ -3,14 +3,16 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
 import { AvatarPicker } from '@/components/AvatarPicker';
+import { NotificationSettings } from '@/components/NotificationSettings';
 import { Split } from '@/components/ui';
-import { getUser } from '@/lib/server';
+import { getUser, load } from '@/lib/server';
 
 export const metadata: Metadata = { title: 'Профиль' };
 
 export default async function AccountPage() {
   const user = await getUser();
   if (!user) redirect('/login?next=/account');
+  const notify = await load<{ status: boolean; messages: boolean; searches: boolean }>('/me/notifications', '/account');
   return (
     <Split
       aside={
@@ -18,6 +20,7 @@ export default async function AccountPage() {
           <h1>Профиль</h1>
           <AvatarPicker initial={user.avatar} name={user.email} />
           <p className="muted">Фото видят работодатели в откликах и в каталоге, а соискатели в переписке с вами.</p>
+          <NotificationSettings initial={notify} />
         </div>
       }
     >

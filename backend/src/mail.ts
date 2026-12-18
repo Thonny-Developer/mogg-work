@@ -2,7 +2,7 @@ import nodemailer from 'nodemailer';
 
 import { config } from './config.ts';
 
-export type Letter = { subject: string; text: string; html: string };
+export type Letter = { subject: string; text: string; html: string; unsubscribe?: string };
 export type Mailer = (to: string, letter: Letter) => Promise<void>;
 
 /** null, если SMTP не настроен: тогда код пишется в журнал сервера */
@@ -14,8 +14,15 @@ export function smtpMailer(): Mailer | null {
     // Человек ждёт ответа на экране, минутные ожидания по умолчанию не годятся
     connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 12_000,
   });
-  return async (to, letter) => {
-    await transport.sendMail({ from, to, ...letter, headers: { 'Auto-Submitted': 'auto-generated' } });
+  return async (to, { unsubscribe, ...letter }) => {
+    await transport.sendMail({
+      from, to, ...letter,
+      headers: {
+        'Auto-Submitted': 'auto-generated',
+        // Почтовые программы показывают кнопку «Отписаться» и шлют POST сами
+        ...(unsubscribe && { 'List-Unsubscribe': `<${unsubscribe}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' }),
+      },
+    });
   };
 }
 
@@ -81,6 +88,8 @@ type Notice = {
   items?: { title: string; note: string; url: string }[];
   action: { label: string; url: string };
   footer: string;
+  /** Страница отписки для ссылки в письме и адрес API для заголовка List-Unsubscribe */
+  unsubscribe?: { page: string; api: string };
 };
 
 /** Уведомление в том же виде, что письмо с кодом */
@@ -91,6 +100,7 @@ export function noticeLetter(n: Notice): Letter {
     ...(n.quote ? ['', n.quote] : []),
     ...items.flatMap((i) => ['', `${i.title}. ${i.note}`, i.url]),
     '', `${n.action.label}: ${n.action.url}`, '', n.footer,
+    ...(n.unsubscribe ? ['', `Отписаться от таких писем: ${n.unsubscribe.page}`] : []),
   ].join('\n');
 
   const card = (inner: string) => `
@@ -102,9 +112,13 @@ export function noticeLetter(n: Notice): Letter {
     .map((i) => card(`<a href="${escape(i.url)}" style="color:#000000;text-decoration:none;"><strong style="font-size:18px;">${escape(i.title)}</strong><br><span style="color:#35636A;">${escape(i.note)}</span></a>`))
     .join('');
 
+  const unsubscribe = n.unsubscribe
+    ? `<br><a href="${escape(n.unsubscribe.page)}" style="color:#93A7AA;text-decoration:underline;">Отписаться от таких писем</a>`
+    : '';
   return {
     subject: n.subject,
     text,
+    unsubscribe: n.unsubscribe?.api,
     html: `<!doctype html>
 <html lang="ru">
 <head>
@@ -128,7 +142,7 @@ export function noticeLetter(n: Notice): Letter {
         <tr><td bgcolor="#000000" style="border-radius:99px;background-color:#000000;"><a href="${escape(n.action.url)}" style="display:inline-block;padding:16px 28px;${FONT};font-size:16px;line-height:20px;font-weight:600;color:#FFFFFF;text-decoration:none;">${escape(n.action.label)}</a></td></tr>
       </table>
     </td></tr>
-    <tr><td bgcolor="#000000" style="padding:24px 28px 28px;border-radius:0 0 28px 28px;background-color:#000000;${FONT};font-size:14px;line-height:21px;color:#93A7AA;">${escape(n.footer)}</td></tr>
+    <tr><td bgcolor="#000000" style="padding:24px 28px 28px;border-radius:0 0 28px 28px;background-color:#000000;${FONT};font-size:14px;line-height:21px;color:#93A7AA;">${escape(n.footer)}${unsubscribe}</td></tr>
   </table>
 </td></tr>
 </table>

@@ -2,12 +2,12 @@ import { randomInt, randomUUID } from 'node:crypto';
 
 import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from 'fastify';
 
-import { avatarUrl, checkPassword, closeSession, findUser, hashPassword, openSession } from '../auth.ts';
+import { avatarUrl, checkPassword, closeSession, findUser, hashPassword, openSession, requireUser } from '../auth.ts';
 import type { Sql } from '../db.ts';
 import { ApiError, parse } from '../errors.ts';
 import { LEGAL_VERSION } from '../legal.ts';
 import { CODE_MINUTES, codeLetter, type Mailer } from '../mail.ts';
-import { Credentials, Forgot, PasswordReset, Registration, Ticket, Verification } from '../schemas.ts';
+import { Credentials, Forgot, Notifications, PasswordReset, Registration, Ticket, Unsubscribe, Verification } from '../schemas.ts';
 
 // Подбор пароля: не больше десяти попыток в минуту с одного адреса
 const limit = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } };
@@ -204,5 +204,32 @@ export function authRoutes(app: FastifyInstance, sql: Sql, mailer: Mailer | null
     });
     const token = await openSession(sql, reply, user!.id);
     return { user, ...(isApp(req) && { token }) };
+  });
+
+  app.get('/me/notifications', async (req) => {
+    const user = await requireUser(sql, req);
+    const [row] = await sql`
+      select notify_status as status, notify_messages as messages, notify_searches as searches from users where id = ${user.id}`;
+    return row;
+  });
+
+  app.put('/me/notifications', limit, async (req) => {
+    const user = await requireUser(sql, req);
+    const n = parse(Notifications, req.body);
+    const [row] = await sql`
+      update users set notify_status = ${n.status}, notify_messages = ${n.messages}, notify_searches = ${n.searches}
+      where id = ${user.id} returning notify_status as status, notify_messages as messages, notify_searches as searches`;
+    return row;
+  });
+
+  /** Отписка по ссылке из письма, без входа. Токен знает только получатель письма. */
+  app.post('/unsubscribe', limit, async (req) => {
+    const { t, k } = parse(Unsubscribe, req.query);
+    const off = (kind: string) => sql`${sql(`notify_${kind}`)} = ${k === 'all' || k === kind ? false : sql(`notify_${kind}`)}`;
+    const [row] = await sql`
+      update users set ${off('status')}, ${off('messages')}, ${off('searches')}
+      where unsubscribe_token = ${t} returning email`;
+    if (!row) throw new ApiError(404, 'not_found', 'Ссылка устарела. Отключите письма в профиле.');
+    return { kind: k };
   });
 }

@@ -481,3 +481,8 @@ a.chip { display: inline-flex; align-items: center; }
 .company-card { background: var(--white); }
 .company-card .field input, .company-card .field textarea { background: var(--sky); border-color: var(--sky); }
 .company-card .avatar-picker h2 { flex-basis: 100%; }
+
+/* Письма */
+.notify { display: grid; gap: 14px; }
+.notify legend { margin-bottom: 4px; }
+.notify .muted { font-size: 14px; }

@@ -12,13 +12,13 @@ const { seed, DEMO_EMPLOYER, DEMO_SEEKER } = await import('../src/seed.ts');
 
 const sql = connect(url);
 const letters: { to: string; code: string }[] = [];
-const notices: { to: string; subject: string; text: string }[] = [];
+const notices: { to: string; subject: string; text: string; unsubscribe?: string }[] = [];
 let mailDown = false;
 const app = await buildApp(sql, async (to, letter) => {
   if (mailDown) throw new Error('SMTP недоступен');
   if (!/^\d{6} /.test(letter.subject)) {
     assert.ok(!/<script/i.test(letter.html));
-    notices.push({ to, subject: letter.subject, text: letter.text });
+    notices.push({ to, subject: letter.subject, text: letter.text, unsubscribe: letter.unsubscribe });
     return;
   }
   const code = letter.subject.slice(0, 6);
@@ -434,4 +434,37 @@ test('профиль компании и логотип', async () => {
   assert.equal((await call('GET', `/vacancies/${vacancy}`)).body.company.logo, logo);
   assert.equal((await call('DELETE', `/me/companies/${company.id}/logo`, undefined, boss)).status, 204);
   assert.equal((await call('GET', `/companies/${company.id}`)).body.logo, null);
+});
+
+test('настройки писем и отписка', async () => {
+  ip++;
+  const seeker = (await signup('quiet@mail.kz')).body.token;
+  const employer = (await signup('loud@mail.kz')).body.token;
+  assert.deepEqual((await call('GET', '/me/notifications', undefined, seeker)).body, { status: true, messages: true, searches: true });
+  await call('PUT', '/me/resume', RESUME, seeker);
+  const { id: vacancy } = (await call('POST', '/vacancies', VACANCY, employer)).body;
+  const { id } = (await call('POST', `/vacancies/${vacancy}/apply`, undefined, seeker)).body;
+
+  await call('PATCH', `/applications/${id}`, { status: 'interview', message: 'Приходите' }, employer);
+  await app.notices.idle();
+  const letter = notices.at(-1)!;
+  assert.equal(letter.to, 'quiet@mail.kz');
+  assert.match(letter.unsubscribe!, /\/api\/unsubscribe\?t=[0-9a-f-]+&k=status$/);
+  assert.match(letter.text, /\/unsubscribe\?t=/);
+
+  // Отписка по ссылке из письма, без входа
+  const query = letter.unsubscribe!.split('?')[1];
+  assert.equal((await call('POST', `/unsubscribe?${query}`)).status, 200);
+  assert.equal((await call('POST', '/unsubscribe?t=00000000-0000-4000-8000-000000000000&k=all')).status, 404);
+  assert.deepEqual((await call('GET', '/me/notifications', undefined, seeker)).body, { status: false, messages: true, searches: true });
+  const count = notices.length;
+  await call('PATCH', `/applications/${id}`, { status: 'rejected', message: 'Увы' }, employer);
+  await app.notices.idle();
+  assert.equal(notices.length, count);
+
+  await call('PUT', '/me/notifications', { status: true, messages: false, searches: false }, seeker);
+  await call('POST', `/applications/${id}/messages`, { body: 'Ещё одно' }, employer);
+  await app.notices.idle();
+  assert.equal(notices.length, count);
+  assert.equal((await call('PUT', '/me/notifications', { status: 'yes' }, seeker)).status, 400);
 });

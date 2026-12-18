@@ -123,3 +123,6 @@ export const CompanyProfile = z.object({
   people: text(7).regex(/^\d*$/, 'Только цифры'),
   founded: text(4).regex(/^(\d{4})?$/, 'Год четырьмя цифрами'),
 });
+
+export const Notifications = z.object({ status: z.boolean(), messages: z.boolean(), searches: z.boolean() });
+export const Unsubscribe = z.object({ t: Uuid, k: z.enum(['status', 'messages', 'searches', 'all']) });
