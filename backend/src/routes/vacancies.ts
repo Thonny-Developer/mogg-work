@@ -9,7 +9,8 @@ import { Uuid, VacancyQuery } from '../schemas.ts';
 const STEPS = 12;
 
 export const companyJson = (sql: Sql) =>
-  sql`json_build_object('id', c.id, 'name', c.name, 'field', c.field, 'city', c.city, 'color', c.color, 'mark', c.mark)`;
+  sql`json_build_object('id', c.id, 'name', c.name, 'field', c.field, 'city', c.city, 'color', c.color, 'mark', c.mark,
+    'logo', case when c.logo_id is null then null else '/api/files/' || c.logo_id end)`;
 
 /** Поля для списка. Описание и задачи отдаёт только страница вакансии. */
 export const listColumns = (sql: Sql) => sql`
@@ -83,7 +84,9 @@ export function vacancyRoutes(app: FastifyInstance, sql: Sql) {
   app.get<{ Params: { id: string } }>('/companies/:id', async (req) => {
     const id = parse(Uuid, req.params.id);
     const [company] = await sql`
-      select id, name, field, city, people, founded, about, color, mark from companies where id = ${id}`;
+      select id, name, field, city, people, founded, about, color, mark,
+        case when logo_id is null then null else '/api/files/' || logo_id end as logo
+      from companies where id = ${id}`;
     if (!company) throw notFound('Такой компании нет');
     return company;
   });

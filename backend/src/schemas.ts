@@ -117,3 +117,9 @@ export const CandidateQuery = z.object({
 export const Invite = z.object({ vacancy: Uuid, message: reply.default('') });
 
 export const Apply = z.object({ letter: text(4000).default('') }).default({ letter: '' });
+
+export const CompanyProfile = z.object({
+  field: text(80), city: text(80), about: text(2000),
+  people: text(7).regex(/^\d*$/, 'Только цифры'),
+  founded: text(4).regex(/^(\d{4})?$/, 'Год четырьмя цифрами'),
+});

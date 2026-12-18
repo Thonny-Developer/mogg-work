@@ -5,7 +5,7 @@ import { companyLook } from '../companyLook.ts';
 import type { Sql } from '../db.ts';
 import { ApiError, notFound, parse } from '../errors.ts';
 import type { Notifier } from '../notify.ts';
-import { NewVacancy, StatusChange, Template, Uuid } from '../schemas.ts';
+import { CompanyProfile, NewVacancy, StatusChange, Template, Uuid } from '../schemas.ts';
 import { listColumns } from './vacancies.ts';
 
 const writes = { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } };
@@ -151,6 +151,27 @@ export function employerRoutes(app: FastifyInstance, sql: Sql, notify: Notifier)
       notify.status(id, row.status, message);
     }
     return { id: row.id, status: row.status };
+  });
+
+  app.get('/me/companies', async (req) => {
+    const user = await requireUser(sql, req);
+    const items = await sql`
+      select c.id, c.name, c.field, c.city, c.people, c.founded, c.about, c.color, c.mark,
+        case when c.logo_id is null then null else '/api/files/' || c.logo_id end as logo,
+        (select count(*)::int from vacancies v where v.company_id = c.id and v.closed_at is null) as open
+      from companies c where c.owner_id = ${user.id} order by open desc, c.name`;
+    return { items };
+  });
+
+  app.put<{ Params: { id: string } }>('/me/companies/:id', writes, async (req) => {
+    const user = await requireUser(sql, req);
+    const c = parse(CompanyProfile, req.body);
+    const [row] = await sql`
+      update companies set field = ${c.field}, city = ${c.city}, people = ${c.people}, founded = ${c.founded}, about = ${c.about}
+      where id = ${parse(Uuid, req.params.id)} and owner_id = ${user.id}
+      returning id, field, city, people, founded, about`;
+    if (!row) throw notFound('Среди ваших компаний такой нет');
+    return row;
   });
 
   app.get('/me/templates', async (req) => {

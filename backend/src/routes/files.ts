@@ -75,6 +75,32 @@ export function fileRoutes(app: FastifyInstance, sql: Sql) {
     return reply.code(201).send({ id: file!.id, url: `/api/files/${file!.id}`, mime });
   });
 
+  /** Логотип компании. Хранится как файл, на сайте заменяет цветной знак. */
+  app.put<{ Params: { id: string } }>('/me/companies/:id/logo', { ...writes, bodyLimit: CERTIFICATE_MAX }, async (req) => {
+    const user = await requireUser(sql, req);
+    const id = parse(Uuid, req.params.id);
+    const { data, mime } = readBody(req.body, AVATAR_MAX, IMAGES);
+    const logo = await sql.begin(async (tx) => {
+      const [company] = await tx<{ logo_id: string | null }[]>`select logo_id from companies where id = ${id} and owner_id = ${user.id} for update`;
+      if (!company) return null;
+      const [file] = await tx<{ id: string }[]>`
+        insert into files (owner_id, kind, mime, size, data) values (${user.id}, 'logo', ${mime}, ${data.length}, ${data}) returning id`;
+      await tx`update companies set logo_id = ${file!.id} where id = ${id}`;
+      if (company.logo_id) await tx`delete from files where id = ${company.logo_id}`;
+      return `/api/files/${file!.id}`;
+    });
+    if (!logo) throw notFound('Среди ваших компаний такой нет');
+    return { logo };
+  });
+
+  app.delete<{ Params: { id: string } }>('/me/companies/:id/logo', writes, async (req, reply) => {
+    const user = await requireUser(sql, req);
+    await sql`
+      delete from files f using companies c
+      where c.id = ${parse(Uuid, req.params.id)} and c.owner_id = ${user.id} and f.id = c.logo_id`;
+    return reply.code(204).send();
+  });
+
   /** Адрес файла случайный и не меняется, поэтому его можно долго держать в кэше */
   app.get<{ Params: { id: string } }>('/files/:id', async (req, reply) => {
     const [file] = await sql<{ mime: string; data: Buffer }[]>`select mime, data from files where id = ${parse(Uuid, req.params.id)}`;

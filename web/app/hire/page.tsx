@@ -25,6 +25,7 @@ export default async function Hire() {
           <div className="links">
             <Link href="/hire/candidates" className="link">Найти кандидатов</Link>
             <Link href="/hire/templates" className="link">Шаблоны ответов</Link>
+            <Link href="/hire/company" className="link">Профиль компании</Link>
           </div>
         </div>
       }

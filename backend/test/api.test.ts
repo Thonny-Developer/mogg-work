@@ -412,3 +412,26 @@ test('восстановление пароля', async () => {
   assert.equal((await call('POST', '/auth/login', { email: 'lost@mail.kz', password: 'new-pass-123' })).status, 200);
   assert.equal((await call('POST', '/auth/reset', { ticket, code, password: 'new-pass-456' })).status, 410);
 });
+
+test('профиль компании и логотип', async () => {
+  ip++;
+  const boss = (await signup('brand@mail.kz')).body.token;
+  const stranger = await login(DEMO_EMPLOYER);
+  const { id: vacancy } = (await call('POST', '/vacancies', { ...VACANCY, company: 'Бренд' }, boss)).body;
+  const [company] = (await call('GET', '/me/companies', undefined, boss)).body.items;
+  assert.equal(company.name, 'Бренд');
+  assert.equal(company.open, 1);
+
+  const profile = { field: 'Финтех', city: 'Астана', people: '40', founded: '2020', about: 'Делаем платежи.' };
+  assert.equal((await call('PUT', `/me/companies/${company.id}`, profile, stranger)).status, 404);
+  assert.ok((await call('PUT', `/me/companies/${company.id}`, { ...profile, founded: '20' }, boss)).body.fields.founded);
+  assert.equal((await call('PUT', `/me/companies/${company.id}`, profile, boss)).status, 200);
+  assert.equal((await call('GET', `/companies/${company.id}`)).body.about, 'Делаем платежи.');
+
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(100, 1)]);
+  assert.equal((await call('PUT', `/me/companies/${company.id}/logo`, png, stranger, 'image/png')).status, 404);
+  const { logo } = (await call('PUT', `/me/companies/${company.id}/logo`, png, boss, 'image/png')).body;
+  assert.equal((await call('GET', `/vacancies/${vacancy}`)).body.company.logo, logo);
+  assert.equal((await call('DELETE', `/me/companies/${company.id}/logo`, undefined, boss)).status, 204);
+  assert.equal((await call('GET', `/companies/${company.id}`)).body.logo, null);
+});

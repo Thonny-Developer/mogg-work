@@ -2,7 +2,8 @@ export type Format = 'remote' | 'hybrid' | 'office';
 export type Level = 'junior' | 'middle' | 'senior' | 'lead';
 export type Status = 'sent' | 'viewed' | 'interview' | 'rejected';
 
-export type CompanyBrief = { id: string; name: string; field: string; city: string; color: string; mark: number };
+export type CompanyBrief = { id: string; name: string; field: string; city: string; color: string; mark: number; logo?: string | null };
+export type MyCompany = CompanyBrief & { people: string; founded: string; about: string; logo: string | null; open: number };
 export type Company = CompanyBrief & { people: string; founded: string; about: string };
 
 export type VacancyBrief = {

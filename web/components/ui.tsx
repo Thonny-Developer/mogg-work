@@ -21,9 +21,13 @@ const MARKS = [
 export function Mark({ company, size = 52, dark }: { company: CompanyBrief; size?: number; dark?: boolean }) {
   return (
     <span className={dark ? 'mark mark-dark' : 'mark'} style={{ width: size, height: size }} aria-hidden>
-      <span style={{ background: company.color }}>
-        <svg viewBox="0 0 24 24"><path d={MARKS[company.mark] ?? MARKS[0]} /></svg>
-      </span>
+      {company.logo ? (
+        <img className="mark-logo" src={company.logo} alt="" width={size} height={size} loading="lazy" decoding="async" />
+      ) : (
+        <span style={{ background: company.color }}>
+          <svg viewBox="0 0 24 24"><path d={MARKS[company.mark] ?? MARKS[0]} /></svg>
+        </span>
+      )}
     </span>
   );
 }

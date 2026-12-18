@@ -475,3 +475,9 @@ a.chip { display: inline-flex; align-items: center; }
 .cert-file label { cursor: pointer; gap: 6px; }
 .cert-file input:focus-visible + label { outline: 3px solid var(--ink); outline-offset: 3px; }
 .forgot { justify-self: start; }
+
+/* Профиль компании */
+.mark-logo { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; background: var(--white); }
+.company-card { background: var(--white); }
+.company-card .field input, .company-card .field textarea { background: var(--sky); border-color: var(--sky); }
+.company-card .avatar-picker h2 { flex-basis: 100%; }
