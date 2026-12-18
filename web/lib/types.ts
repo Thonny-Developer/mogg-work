@@ -28,9 +28,10 @@ export type MyApplication = { id: string; status: Status; at: number; vacancy: V
 export type MyVacancy = VacancyBrief & { applications: number; fresh: number; unread: number; views: number };
 export type Applicant = { id: string; status: Status; at: number; resume: Resume; invited: boolean; unread: number; letter: string; avatar: string | null };
 export type Message = { id: string; body: string; mine: boolean; at: number };
+export type Slot = { id: string; startsAt: number; minutes: number; place: string; chosen: boolean };
 export type Thread = {
   id: string; status: Status; at: number; invited: boolean; resume: Resume; avatar: string | null; role: 'seeker' | 'employer';
-  vacancy: VacancyBrief; messages: Message[];
+  vacancy: VacancyBrief; messages: Message[]; slots: Slot[];
 };
 export type TemplateKind = 'interview' | 'reject' | 'message';
 export type ReplyTemplate = { id: string; kind: TemplateKind; title: string; body: string };

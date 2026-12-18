@@ -126,3 +126,12 @@ export const CompanyProfile = z.object({
 
 export const Notifications = z.object({ status: z.boolean(), messages: z.boolean(), searches: z.boolean() });
 export const Unsubscribe = z.object({ t: Uuid, k: z.enum(['status', 'messages', 'searches', 'all']) });
+
+export const Slots = z.object({
+  slots: z
+    .array(z.object({ startsAt: z.iso.datetime({ offset: true, message: 'Выберите дату и время' }) }))
+    .min(1, 'Предложите хотя бы одно время')
+    .max(5, 'Не больше пяти вариантов'),
+  minutes: z.coerce.number().int().min(15, 'Не меньше 15 минут').max(240, 'Не больше 4 часов').default(45),
+  place: text(300).default(''),
+});

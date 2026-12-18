@@ -2,6 +2,7 @@ import type { FastifyBaseLogger } from 'fastify';
 
 import { config } from './config.ts';
 import type { Sql } from './db.ts';
+import { almaty, interviewIcs } from './ics.ts';
 import { type Letter, type Mailer, noticeLetter } from './mail.ts';
 
 /** Повторное письмо о переписке не раньше, чем через столько минут после прошлого сообщения того же автора */
@@ -102,6 +103,74 @@ export function notifier(sql: Sql, mailer: Mailer | null, log: FastifyBaseLogger
           footer: `Следующие сообщения в течение ${QUIET_MINUTES} минут придут без письма.`,
           unsubscribe: unsubscribe(m.token, 'messages'),
         }));
+      });
+    },
+
+    /** Работодатель предложил время: кандидату письмо со всеми вариантами */
+    slotsProposed(applicationId: string) {
+      run('время интервью', async () => {
+        const [a] = await sql<Thread[]>`
+          select u.email, v.title, c.name as company, v.id as vacancy_id, u.unsubscribe_token as token, u.notify_status as wants
+          from applications a join users u on u.id = a.user_id
+          join vacancies v on v.id = a.vacancy_id join companies c on c.id = v.company_id where a.id = ${applicationId}`;
+        if (!a?.wants) return;
+        const slots = await sql<{ starts_at: Date; minutes: number; place: string }[]>`
+          select starts_at, minutes, place from interview_slots where application_id = ${applicationId} order by starts_at`;
+        await deliver(a.email, noticeLetter({
+          subject: `${a.company} предлагает время интервью: ${a.title}`,
+          title: 'Выберите время интервью',
+          lead: `${a.company} предлагает ${slots.length > 1 ? 'несколько вариантов' : 'время'} для разговора о вакансии «${a.title}». Время по Алматы.`,
+          quote: [...slots.map((x) => `${almaty(x.starts_at)}, ${x.minutes} мин`), ...(slots[0]?.place ? ['', `Где: ${slots[0].place}`] : [])].join('\n'),
+          action: { label: 'Выбрать время', url: url(`/chat/${applicationId}`) },
+          footer: 'Выберите вариант в переписке на сайте, и работодатель сразу его увидит.',
+          unsubscribe: unsubscribe(a.token, 'status'),
+        }));
+      });
+    },
+
+    /** Кандидат выбрал время: обоим письмо с событием для календаря */
+    slotChosen(slotId: string) {
+      run('выбранное время', async () => {
+        const [x] = await sql<{
+          application_id: string; starts_at: Date; minutes: number; place: string; title: string; company: string; name: string;
+          seeker: string; seeker_token: string; seeker_wants: boolean; owner: string; owner_token: string; owner_wants: boolean;
+        }[]>`
+          select s.application_id, s.starts_at, s.minutes, s.place, v.title, c.name as company,
+            coalesce(nullif(a.resume->>'name', ''), 'Кандидат') as name,
+            su.email as seeker, su.unsubscribe_token as seeker_token, su.notify_status as seeker_wants,
+            ou.email as owner, ou.unsubscribe_token as owner_token, ou.notify_status as owner_wants
+          from interview_slots s join applications a on a.id = s.application_id
+          join vacancies v on v.id = a.vacancy_id join companies c on c.id = v.company_id
+          join users su on su.id = a.user_id join users ou on ou.id = c.owner_id
+          where s.id = ${slotId}`;
+        if (!x) return;
+        const when = `${almaty(x.starts_at)}, ${x.minutes} мин`;
+        const chat = url(`/chat/${x.application_id}`);
+        const ics = (title: string) => [{
+          filename: 'interview.ics', contentType: 'text/calendar; charset=utf-8; method=PUBLISH',
+          content: interviewIcs({ uid: slotId, start: x.starts_at, minutes: x.minutes, title, place: x.place, url: chat }),
+        }];
+        const quote = [when, ...(x.place ? [`Где: ${x.place}`] : [])].join('\n');
+        if (x.seeker_wants) {
+          await deliver(x.seeker, noticeLetter({
+            subject: `Интервью ${almaty(x.starts_at)}: ${x.title}`,
+            title: 'Интервью назначено',
+            lead: `${x.company}, вакансия «${x.title}». Время по Алматы, событие для календаря во вложении.`,
+            quote, action: { label: 'Открыть переписку', url: chat },
+            footer: 'Если планы изменятся, напишите работодателю в переписке.',
+            unsubscribe: unsubscribe(x.seeker_token, 'status'), attachments: ics(`Интервью: ${x.title}, ${x.company}`),
+          }));
+        }
+        if (x.owner_wants) {
+          await deliver(x.owner, noticeLetter({
+            subject: `${x.name} выбрал время интервью: ${almaty(x.starts_at)}`,
+            title: 'Кандидат выбрал время',
+            lead: `${x.name}, вакансия «${x.title}». Время по Алматы, событие для календаря во вложении.`,
+            quote, action: { label: 'Открыть переписку', url: chat },
+            footer: 'Если время не подходит, предложите новые варианты в переписке.',
+            unsubscribe: unsubscribe(x.owner_token, 'status'), attachments: ics(`Интервью: ${x.name}, ${x.title}`),
+          }));
+        }
       });
     },
 

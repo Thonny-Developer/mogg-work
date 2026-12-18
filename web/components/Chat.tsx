@@ -11,6 +11,7 @@ import { fillTemplate, KINDS } from '@/lib/templates';
 import type { Message, ReplyTemplate, Status, Thread } from '@/lib/types';
 
 import { Avatar } from './Avatar';
+import { InterviewSlots } from './InterviewSlots';
 import { ResumeSheet } from './ResumeSheet';
 import { Disc, FlyingMark, Mark, Split, StatusLine } from './ui';
 
@@ -37,7 +38,7 @@ export function Chat({ initial, templates, start }: { initial: Thread; templates
       if (document.hidden) return;
       try {
         const fresh = await send<Thread>('GET', `/applications/${t.id}/thread`);
-        setT((old) => (fresh.messages.length !== old.messages.length || fresh.status !== old.status ? fresh : old));
+        setT((old) => (fresh.messages.length !== old.messages.length || fresh.status !== old.status || JSON.stringify(fresh.slots) !== JSON.stringify(old.slots) ? fresh : old));
       } catch {}
     };
     const timer = setInterval(tick, POLL_MS);
@@ -105,6 +106,11 @@ export function Chat({ initial, templates, start }: { initial: Thread; templates
             <StatusLine status={t.status} note={ago(t.at)} />
             {t.invited && <span className="muted">{employer ? 'Вы позвали кандидата сами' : 'Работодатель нашёл вас по резюме'}</span>}
           </div>
+          <InterviewSlots
+            thread={t}
+            onChange={(slots) => setT((x) => ({ ...x, slots }))}
+            onSent={async () => setT(await send<Thread>('GET', `/applications/${t.id}/thread`))}
+          />
           {employer ? (
             <>
               <button className="pill pill-white" aria-expanded={showResume} onClick={() => setShowResume((x) => !x)}>

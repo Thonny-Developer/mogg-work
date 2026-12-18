@@ -2,7 +2,8 @@ import nodemailer from 'nodemailer';
 
 import { config } from './config.ts';
 
-export type Letter = { subject: string; text: string; html: string; unsubscribe?: string };
+export type Attachment = { filename: string; content: string; contentType: string };
+export type Letter = { subject: string; text: string; html: string; unsubscribe?: string; attachments?: Attachment[] };
 export type Mailer = (to: string, letter: Letter) => Promise<void>;
 
 /** null, если SMTP не настроен: тогда код пишется в журнал сервера */
@@ -90,6 +91,7 @@ type Notice = {
   footer: string;
   /** Страница отписки для ссылки в письме и адрес API для заголовка List-Unsubscribe */
   unsubscribe?: { page: string; api: string };
+  attachments?: Attachment[];
 };
 
 /** Уведомление в том же виде, что письмо с кодом */
@@ -119,6 +121,7 @@ export function noticeLetter(n: Notice): Letter {
     subject: n.subject,
     text,
     unsubscribe: n.unsubscribe?.api,
+    ...(n.attachments && { attachments: n.attachments }),
     html: `<!doctype html>
 <html lang="ru">
 <head>

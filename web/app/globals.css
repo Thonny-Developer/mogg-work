@@ -486,3 +486,18 @@ a.chip { display: inline-flex; align-items: center; }
 .notify { display: grid; gap: 14px; }
 .notify legend { margin-bottom: 4px; }
 .notify .muted { font-size: 14px; }
+
+/* Время интервью */
+.slots, .slots-form { background: var(--white); }
+.slots-form .field input { background: var(--sky); border-color: var(--sky); }
+.slot-input { display: flex; align-items: end; gap: 8px; }
+.slot-input .field { flex: 1; }
+.slot-input button { display: grid; place-items: center; width: 44px; height: 56px; font-size: 20px; }
+.slot-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.slot { display: inline-flex; align-items: center; min-height: 48px; padding: 0 18px; border-radius: 16px; background: var(--sky); font-weight: 600; font-size: 15px; }
+.slot-pick { background: var(--ink); color: var(--white); transition: transform 0.12s var(--out); }
+.slot-pick:active { transform: scale(0.97); }
+.slot-past { opacity: 0.45; text-decoration: line-through; }
+.slot-chosen { display: flex; align-items: center; gap: 8px; font-size: 20px; font-weight: 800; letter-spacing: -0.02em; }
+.slot-chosen svg { color: #1f9c6b; flex: none; }
+.slots .link { gap: 6px; justify-self: start; }

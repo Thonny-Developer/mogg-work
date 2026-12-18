@@ -468,3 +468,42 @@ test('настройки писем и отписка', async () => {
   assert.equal(notices.length, count);
   assert.equal((await call('PUT', '/me/notifications', { status: 'yes' }, seeker)).status, 400);
 });
+
+test('время интервью и календарь', async () => {
+  ip++;
+  const seeker = (await signup('slot@mail.kz')).body.token;
+  const employer = (await signup('slot-boss@mail.kz')).body.token;
+  await call('PUT', '/me/resume', { ...RESUME, name: 'Мадина' }, seeker);
+  const { id: vacancy } = (await call('POST', '/vacancies', VACANCY, employer)).body;
+  const { id } = (await call('POST', `/vacancies/${vacancy}/apply`, undefined, seeker)).body;
+  const day = (d: number, h: number) => new Date(Date.now() + d * 86_400_000 + h * 3_600_000).toISOString();
+
+  const slots = { slots: [{ startsAt: day(2, 0) }, { startsAt: day(1, 0) }], minutes: 30, place: 'Google Meet' };
+  assert.equal((await call('POST', `/applications/${id}/slots`, slots, seeker)).status, 404);
+  assert.equal((await call('POST', `/applications/${id}/slots`, { slots: [{ startsAt: day(-1, 0) }] }, employer)).status, 400);
+  assert.equal((await call('POST', `/applications/${id}/slots`, { slots: [] }, employer)).status, 400);
+  const proposed = (await call('POST', `/applications/${id}/slots`, slots, employer)).body.slots;
+  assert.equal(proposed.length, 2);
+  assert.ok(proposed[0].startsAt < proposed[1].startsAt);
+  await app.notices.idle();
+  assert.match(notices.at(-1)!.subject, /предлагает время интервью/);
+
+  const thread = (await call('GET', `/applications/${id}/thread`, undefined, seeker)).body;
+  assert.equal(thread.status, 'interview');
+  assert.equal(thread.slots.length, 2);
+  assert.match(thread.messages.at(-1).body, /Предлагаю время интервью/);
+
+  assert.equal((await call('GET', `/applications/${id}/interview.ics`, undefined, seeker)).status, 404);
+  assert.equal((await call('POST', `/applications/${id}/slots/${proposed[1].id}/choose`, undefined, employer)).status, 404);
+  const chosen = (await call('POST', `/applications/${id}/slots/${proposed[1].id}/choose`, undefined, seeker)).body.slots;
+  assert.deepEqual(chosen.map((x: { chosen: boolean }) => x.chosen), [false, true]);
+  await app.notices.idle();
+  const both = notices.slice(-2).map((n) => n.to).sort();
+  assert.deepEqual(both, ['slot-boss@mail.kz', 'slot@mail.kz']);
+
+  const ics = await call('GET', `/applications/${id}/interview.ics`, undefined, employer);
+  assert.match(String(ics.res.headers['content-type']), /text\/calendar/);
+  assert.match(ics.res.body, /BEGIN:VEVENT/);
+  assert.match(ics.res.body, /LOCATION:Google Meet/);
+  assert.match(ics.res.body, /Мадина/);
+});
