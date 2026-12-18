@@ -22,6 +22,9 @@ export default async function Hire() {
             {fresh > 0 && <p className="muted">{fresh} {plural(fresh, 'новый отклик', 'новых отклика', 'новых откликов')}</p>}
           </div>
           <Link href="/hire/new" className="pill">Новая вакансия <Disc><IoAdd /></Disc></Link>
+          <div className="links">
+            <Link href="/hire/templates" className="link">Шаблоны ответов</Link>
+          </div>
         </div>
       }
     >
@@ -36,6 +39,7 @@ export default async function Hire() {
                   <span className="row-note">
                     {v.company.name}, {v.applications} {plural(v.applications, 'отклик', 'отклика', 'откликов')}
                     {v.fresh > 0 && <b className="fresh">{v.fresh} {plural(v.fresh, 'новый', 'новых', 'новых')}</b>}
+                    {v.unread > 0 && <b className="fresh">{v.unread} {plural(v.unread, 'сообщение', 'сообщения', 'сообщений')}</b>}
                   </span>
                 }
               />

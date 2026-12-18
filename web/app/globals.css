@@ -353,3 +353,40 @@ strong { font-weight: 600; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
   .hero { position: static; }
 }
+
+/* Переписка */
+.chat { display: grid; gap: 10px; margin-top: 20px; align-content: start; min-height: 120px; }
+.chat-empty { color: var(--ink-text); }
+.bubble { justify-self: start; max-width: min(78%, 60ch); display: grid; gap: 4px; padding: 12px 16px 10px; border-radius: 22px 22px 22px 6px; background: var(--raised); animation: pop 0.25s var(--out); }
+.bubble p { white-space: pre-line; overflow-wrap: anywhere; }
+.bubble time { font-size: 13px; color: var(--ink-text); }
+.bubble-mine { justify-self: end; border-radius: 22px 22px 6px 22px; background: var(--sky); color: var(--ink); }
+.bubble-mine time { color: var(--sky-text); }
+.chat-status { display: grid; gap: 2px; }
+.chat-status .status { color: var(--ink); }
+.composer { display: grid; gap: 10px; margin-top: 32px; }
+.composer .modes { background: var(--ink); }
+.composer .modes button { color: var(--white); }
+.composer .modes [aria-pressed='true'] { background: var(--raised-hi); }
+.modes-3 { grid-template-columns: repeat(3, 1fr); }
+.templates { padding: 0 4px; }
+.templates .chip { background: var(--raised-hi); color: var(--white); }
+.chip-ghost { display: inline-flex; align-items: center; background: transparent !important; color: var(--sky) !important; text-decoration: underline; text-underline-offset: 4px; }
+.reply { width: 100%; min-height: 60px; padding: 14px 18px; border-radius: 22px; background: var(--white); color: var(--ink); resize: vertical; outline: 0; border: 2px solid var(--white); }
+.reply:focus { border-color: var(--sky); }
+.composer .apply-text { display: flex; align-items: center; gap: 8px; color: var(--mint); }
+.pill-coral { background: var(--coral); color: var(--ink); }
+.pill-coral .disc { background: var(--ink); color: var(--white); }
+.person-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; }
+.links { display: flex; flex-wrap: wrap; gap: 0 24px; }
+
+/* Шаблоны */
+.tpl-group + .tpl-group { margin-top: 40px; }
+.tpl-list { display: grid; gap: 8px; margin-top: 16px; }
+.tpl { display: grid; gap: 6px; padding: 18px 22px 8px; border-radius: 24px; background: var(--raised); }
+.tpl p { color: var(--ink-text); white-space: pre-line; overflow-wrap: anywhere; }
+.tpl-actions { display: flex; gap: 20px; }
+@media (max-width: 900px) {
+  .composer { position: static; }
+  .bubble { max-width: 88%; }
+}

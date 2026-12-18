@@ -62,6 +62,7 @@ export function Apply({ vacancy: v, signedIn }: { vacancy: Vacancy; signedIn: bo
     body = (
       <div className="apply-line pop" role="status">
         <div><p className="apply-text">Ваш отклик</p><StatusLine status={application.status} note={ago(application.at)} /></div>
+        <Link href={`/chat/${application.id}`} className="link">Переписка</Link>
         {application.status !== 'rejected' && (
           <button
             className="link" disabled={busy}

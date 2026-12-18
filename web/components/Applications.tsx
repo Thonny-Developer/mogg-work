@@ -46,8 +46,16 @@ export function Applications({ items }: { items: MyApplication[] }) {
           <div className="rows">
             {list.map((a) => (
               <VacancyRow
-                key={a.id} vacancy={a.vacancy}
-                extra={<><span className="row-note">{a.vacancy.company.name}{a.vacancy.closed && ', вакансия закрыта'}</span><StatusLine status={a.status} note={ago(a.at)} /></>}
+                key={a.id} vacancy={a.vacancy} href={`/chat/${a.id}`}
+                extra={
+                  <>
+                    <span className="row-note">
+                      {a.vacancy.company.name}{a.vacancy.closed && ', вакансия закрыта'}{a.invited && ', позвали вас сами'}
+                      {a.unread > 0 && <b className="fresh">{a.unread} {plural(a.unread, 'новое', 'новых', 'новых')}</b>}
+                    </span>
+                    <StatusLine status={a.status} note={ago(a.at)} />
+                  </>
+                }
               />
             ))}
           </div>

@@ -1,14 +1,15 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
-import { IoChevronDown } from 'react-icons/io5';
+import { IoChatbubbles, IoChevronDown } from 'react-icons/io5';
 
 import { send } from '@/lib/client';
-import { ago } from '@/lib/format';
+import { ago, plural } from '@/lib/format';
 import type { Applicant, Status } from '@/lib/types';
 
 import { ResumeSheet } from './ResumeSheet';
-import { StatusLine } from './ui';
+import { Disc, StatusLine } from './ui';
 
 /** Открытое резюме становится просмотренным, решение работодателя сразу видит соискатель */
 export function Applicants({ initial }: { initial: Applicant[] }) {
@@ -44,7 +45,10 @@ export function Applicants({ initial }: { initial: Applicant[] }) {
                 <span className="row-body">
                   <strong>{a.resume.name}</strong>
                   <span className="row-note">{a.resume.position}</span>
-                  <StatusLine status={a.status} note={ago(a.at)} />
+                  <span className="person-line">
+                    <StatusLine status={a.status} note={a.invited ? 'вы позвали сами' : ago(a.at)} />
+                    {a.unread > 0 && <b className="fresh">{a.unread} {plural(a.unread, 'сообщение', 'сообщения', 'сообщений')}</b>}
+                  </span>
                 </span>
                 <IoChevronDown aria-hidden />
               </button>
@@ -52,10 +56,9 @@ export function Applicants({ initial }: { initial: Applicant[] }) {
                 <div>
                   <ResumeSheet resume={a.resume} />
                   <div className="apply-line">
-                    <button className="pill pill-sky" disabled={a.status === 'interview'} onClick={() => mark(a.id, 'interview')}>
-                      {a.status === 'interview' ? 'Приглашён на интервью' : 'Пригласить на интервью'}
-                    </button>
-                    {a.status !== 'rejected' && <button className="link danger" onClick={() => mark(a.id, 'rejected')}>Отказать</button>}
+                    <Link href={`/chat/${a.id}`} className="pill pill-sky">Переписка <Disc><IoChatbubbles /></Disc></Link>
+                    {a.status !== 'interview' && <Link href={`/chat/${a.id}?do=interview`} className="link">Пригласить</Link>}
+                    {a.status !== 'rejected' && <Link href={`/chat/${a.id}?do=reject`} className="link danger">Отказать</Link>}
                   </div>
                 </div>
               </div>
