@@ -48,7 +48,9 @@ export async function closeSession(sql: Sql, req: FastifyRequest, reply: Fastify
   reply.clearCookie(COOKIE, { path: '/' });
 }
 
-export type User = { id: string; email: string; avatar: string | null };
+export type User = { id: string; email: string; avatar: string | null; admin: boolean };
+
+export const isAdmin = (email: string) => config.adminEmails.includes(email);
 
 /** Адрес аватарки пользователя из таблицы с именем alias */
 export const avatarUrl = (sql: Sql, alias: string) =>
@@ -57,14 +59,20 @@ export const avatarUrl = (sql: Sql, alias: string) =>
 export async function findUser(sql: Sql, req: FastifyRequest): Promise<User | null> {
   const token = readToken(req);
   if (!token) return null;
-  const [user] = await sql<User[]>`
+  const [user] = await sql<Omit<User, 'admin'>[]>`
     select u.id, u.email, ${avatarUrl(sql, 'u')} as avatar from sessions s join users u on u.id = s.user_id
-    where s.token_hash = ${digest(token)} and s.expires_at > now()`;
-  return user ?? null;
+    where s.token_hash = ${digest(token)} and s.expires_at > now() and u.banned_at is null`;
+  return user ? { ...user, admin: isAdmin(user.email) } : null;
 }
 
 export async function requireUser(sql: Sql, req: FastifyRequest): Promise<User> {
   const user = await findUser(sql, req);
   if (!user) throw new ApiError(401, 'unauthorized', 'Войдите, чтобы продолжить');
+  return user;
+}
+
+export async function requireAdmin(sql: Sql, req: FastifyRequest): Promise<User> {
+  const user = await requireUser(sql, req);
+  if (!user.admin) throw new ApiError(403, 'forbidden', 'Раздел только для модераторов');
   return user;
 }

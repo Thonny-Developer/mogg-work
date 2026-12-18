@@ -2,7 +2,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 
 import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from 'fastify';
 
-import { avatarUrl, checkPassword, closeSession, findUser, hashPassword, openSession, requireUser } from '../auth.ts';
+import { avatarUrl, checkPassword, closeSession, findUser, hashPassword, isAdmin, openSession, requireUser } from '../auth.ts';
 import type { Sql } from '../db.ts';
 import { ApiError, parse } from '../errors.ts';
 import { LEGAL_VERSION } from '../legal.ts';
@@ -12,7 +12,7 @@ import { Credentials, Forgot, Notifications, PasswordReset, Registration, Ticket
 // Подбор пароля: не больше десяти попыток в минуту с одного адреса
 const limit = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } };
 
-// Сайт живёт на cookie и не должен видеть токен в JS. Другим клиентам API (и тестам) токен отдаётся явно.
+// Токен в теле ответа нужен клиентам без cookie (тесты, скрипты)
 const isApp = (req: FastifyRequest) => req.headers['x-client'] === 'mobile';
 
 const MAX_ATTEMPTS = 5;
@@ -110,18 +110,20 @@ export function authRoutes(app: FastifyInstance, sql: Sql, mailer: Mailer | null
     });
     if (!user) throw new ApiError(409, 'email_taken', 'Такой аккаунт уже есть. Войдите в него.');
     const token = await openSession(sql, reply, user.id);
-    return reply.code(201).send({ user, ...(isApp(req) && { token }) });
+    return reply.code(201).send({ user: { ...user, avatar: null, admin: isAdmin(user.email) }, ...(isApp(req) && { token }) });
   });
 
   app.post('/auth/login', limit, async (req, reply) => {
     const { email, password } = parse(Credentials, req.body);
-    const [row] = await sql<{ id: string; email: string; password_hash: string; avatar: string | null }[]>`
-      select id, email, password_hash, ${avatarUrl(sql, 'users')} as avatar from users where email = ${email}`;
+    const [row] = await sql<{ id: string; email: string; password_hash: string; avatar: string | null; banned: boolean }[]>`
+      select id, email, password_hash, ${avatarUrl(sql, 'users')} as avatar, banned_at is not null as banned
+      from users where email = ${email}`;
     if (!(await checkPassword(password, row?.password_hash)) || !row) {
       throw new ApiError(401, 'bad_credentials', 'Почта или пароль не подошли');
     }
+    if (row.banned) throw new ApiError(403, 'banned', 'Аккаунт заблокирован за нарушение правил');
     const token = await openSession(sql, reply, row.id);
-    return { user: { id: row.id, email: row.email, avatar: row.avatar }, ...(isApp(req) && { token }) };
+    return { user: { id: row.id, email: row.email, avatar: row.avatar, admin: isAdmin(row.email) }, ...(isApp(req) && { token }) };
   });
 
   app.post('/auth/logout', async (req, reply) => {
@@ -203,7 +205,7 @@ export function authRoutes(app: FastifyInstance, sql: Sql, mailer: Mailer | null
         returning id, email, ${avatarUrl(sql, 'users')} as avatar`;
     });
     const token = await openSession(sql, reply, user!.id);
-    return { user, ...(isApp(req) && { token }) };
+    return { user: { ...user!, admin: isAdmin(user!.email) }, ...(isApp(req) && { token }) };
   });
 
   app.get('/me/notifications', async (req) => {

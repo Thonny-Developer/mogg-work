@@ -4,6 +4,7 @@ import { cache } from 'react';
 import { IoCalendar, IoChevronForward, IoNavigate, IoTrendingUp } from 'react-icons/io5';
 
 import { Apply } from '@/components/Apply';
+import { ReportButton } from '@/components/ReportButton';
 import { SaveVacancy } from '@/components/SaveVacancy';
 import { FlyingMark, Mark, Skill, Split, VacancyRow } from '@/components/ui';
 import { FORMATS, LEVELS } from '@/lib/dict';
@@ -48,6 +49,7 @@ export default async function VacancyPage({ params }: Props) {
             <p className="muted">{matched ? `В вашем резюме есть ${matched} из ${v.stack.length}` : 'Этих навыков пока нет в вашем резюме'}</p>
           )}
           {user && !v.mine && <SaveVacancy id={v.id} initial={v.saved} />}
+          {v.blocked && <p className="notice" role="note">{v.blocked}</p>}
         </div>
       }
     >
@@ -57,6 +59,7 @@ export default async function VacancyPage({ params }: Props) {
         <Points title="Что важно" items={v.needs} />
       </article>
       <Apply vacancy={v} signedIn={!!user} />
+      {user && !v.mine && !v.closed && <ReportButton kind="vacancy" target={v.id} />}
       {similar.items.length > 0 && (
         <section className="similar">
           <h2>Похожие вакансии</h2>

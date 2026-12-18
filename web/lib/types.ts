@@ -12,7 +12,7 @@ export type VacancyBrief = {
 };
 export type Vacancy = VacancyBrief & {
   about: string; tasks: string[]; needs: string[]; mine: boolean;
-  application: { id: string; status: Status; at: number } | null; saved: boolean;
+  application: { id: string; status: Status; at: number } | null; saved: boolean; blocked: string | null;
 };
 export type VacancyPage = { items: VacancyBrief[]; total: number; histogram: number[] };
 
@@ -42,4 +42,10 @@ export type Cv = {
   vacancies: { id: string; title: string; company: string; application: string | null }[];
 };
 export type MyResume = { resume: Resume | null; open: boolean; shareId: string | null };
-export type User = { id: string; email: string; avatar: string | null };
+export type User = { id: string; email: string; avatar: string | null; admin: boolean };
+
+export type ReportItem = {
+  kind: 'vacancy' | 'resume'; target: string; count: number; at: number; reasons: string[]; comments: string[];
+  title: string; subtitle: string; link: string; owner: string | null; ownerEmail: string | null; ownerAdmin: boolean;
+};
+export type ModerationStats = { users: number; vacancies: number; applications: number; reports: number };

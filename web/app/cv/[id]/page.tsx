@@ -4,6 +4,7 @@ import { cache } from 'react';
 
 import { InviteForm } from '@/components/InviteForm';
 import { PrintButton } from '@/components/PrintButton';
+import { ReportButton } from '@/components/ReportButton';
 import { ResumeSheet } from '@/components/ResumeSheet';
 import { Split } from '@/components/ui';
 import { ago } from '@/lib/format';
@@ -42,6 +43,7 @@ export default async function CvPage({ params, searchParams }: Props) {
             </p>
           )}
           {!cv.mine && user && <InviteForm cv={cv} templates={templates} />}
+          {!cv.mine && user && cv.open && <ReportButton kind="resume" target={id} />}
           {!user && <Link href={`/login?next=/cv/${id}`} className="link">Войдите как работодатель, чтобы позвать кандидата</Link>}
         </div>
       }

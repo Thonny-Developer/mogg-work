@@ -510,3 +510,16 @@ a.chip { display: inline-flex; align-items: center; }
 @media (max-width: 520px) {
   .card .pair { grid-template-columns: 1fr; }
 }
+
+/* Жалобы и модерация */
+.report-link { display: inline-flex; align-items: center; gap: 6px; justify-self: start; opacity: .7; margin-top: 24px; }
+.report-link:hover { opacity: 1; }
+.report { margin-top: 24px; }
+.notice { padding: 14px 18px; border-radius: 18px; background: #ffd9d4; color: #5a130b; font-weight: 600; }
+.moderation .tag { background: var(--sky); }
+.moderation .points li::before { background: var(--ink); }
+.moderation .link.danger { color: var(--error); }
+.moderation h3 { font-size: 20px; margin: 4px 0; }
+.sheet .moderation, .sheet .moderation .link, .sheet .report, .sheet .report .link { color: var(--ink); }
+.sheet .moderation .muted { color: var(--sky-text); }
+.sheet h2 + .stack-l { margin-top: 16px; }

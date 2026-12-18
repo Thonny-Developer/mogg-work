@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 
 process.env.LOG_LEVEL = 'silent';
+process.env.ADMIN_EMAILS = 'mod@mail.kz';
 const url = process.env.TEST_DATABASE_URL;
 if (!url?.includes('test')) throw new Error('Задайте TEST_DATABASE_URL, в имени базы должно быть test');
 
@@ -45,7 +46,7 @@ const login = async (email: string) => (await call('POST', '/auth/login', { emai
 
 before(async () => {
   await sql.unsafe('drop schema public cascade; create schema public');
-  assert.deepEqual(await migrate(sql), ['001_init.sql', '002_signups.sql', '003_features.sql', '004_profile.sql', '005_account.sql']);
+  assert.deepEqual(await migrate(sql), ['001_init.sql', '002_signups.sql', '003_features.sql', '004_profile.sql', '005_account.sql', '006_moderation.sql']);
   assert.deepEqual(await migrate(sql), []);
   assert.equal(await seed(sql, 'demo-pass-1'), true);
   assert.equal(await seed(sql, 'demo-pass-1'), false);
@@ -514,4 +515,51 @@ test('время интервью и календарь', async () => {
   assert.match(ics.res.body, /BEGIN:VEVENT/);
   assert.match(ics.res.body, /LOCATION:Google Meet/);
   assert.match(ics.res.body, /Мадина/);
+});
+
+test('жалобы, модерация и блокировка', async () => {
+  ip++;
+  const boss = (await signup('bad-boss@mail.kz')).body.token;
+  const seeker = (await signup('reporter@mail.kz')).body.token;
+  const mod = (await signup('mod@mail.kz')).body;
+  assert.equal(mod.user.admin, true);
+  assert.equal((await call('GET', '/admin/reports', undefined, seeker)).status, 403);
+
+  const { id: vacancy } = (await call('POST', '/vacancies', VACANCY, boss)).body;
+  assert.equal((await call('POST', '/reports', { kind: 'vacancy', target: vacancy, reason: 'fraud' }, boss)).status, 400);
+  assert.equal((await call('POST', '/reports', { kind: 'vacancy', target: vacancy, reason: 'fraud', comment: 'Просят деньги' }, seeker)).status, 201);
+  assert.equal((await call('POST', '/reports', { kind: 'vacancy', target: vacancy, reason: 'spam' }, seeker)).status, 200);
+  assert.equal((await call('POST', '/reports', { kind: 'vacancy', target: vacancy, reason: 'nope' }, seeker)).status, 400);
+
+  // Резюме жалуются по ссылке
+  await call('PUT', '/me/resume', { ...RESUME, name: 'Спамер' }, boss);
+  const { shareId } = (await call('PUT', '/me/resume/visibility', { open: true }, boss)).body;
+  assert.equal((await call('POST', '/reports', { kind: 'resume', target: shareId, reason: 'spam' }, seeker)).status, 201);
+
+  const list = (await call('GET', '/admin/reports', undefined, mod.token)).body;
+  const item = list.items.find((i: { target: string }) => i.target === vacancy);
+  assert.equal(item.count, 1);
+  assert.deepEqual(item.comments, ['Просят деньги']);
+  assert.equal(item.link, `/vacancies/${vacancy}`);
+  assert.ok(list.stats.reports >= 2);
+
+  // Снятие вакансии
+  await call('POST', '/admin/reports/resolve', { kind: 'vacancy', target: vacancy, action: 'hide' }, mod.token);
+  const page = (await call('GET', `/vacancies/${vacancy}`)).body;
+  assert.equal(page.closed, true);
+  assert.match(page.blocked, /модератором/);
+
+  // Скрытое резюме владелец снова не откроет
+  const resume = list.items.find((i: { link: string }) => i.link === `/cv/${shareId}`);
+  await call('POST', '/admin/reports/resolve', { kind: 'resume', target: resume.target, action: 'hide' }, mod.token);
+  assert.equal((await call('PUT', '/me/resume/visibility', { open: true }, boss)).status, 403);
+
+  // Блокировка выкидывает из аккаунта и закрывает вакансии
+  const { id: second } = (await call('POST', '/vacancies', VACANCY, boss)).body;
+  assert.equal((await call('POST', `/admin/users/${resume.owner}/ban`, undefined, mod.token)).status, 200);
+  assert.equal((await call('GET', '/auth/me', undefined, boss)).body.user, null);
+  assert.equal((await call('GET', `/vacancies/${second}`)).body.closed, true);
+  assert.equal((await call('POST', '/auth/login', { email: 'bad-boss@mail.kz', password: 'secret-123' })).status, 403);
+  assert.equal((await call('POST', `/admin/users/${mod.user.id}/ban`, undefined, mod.token)).status, 400);
+  assert.equal((await call('GET', '/admin/reports', undefined, mod.token)).body.items.filter((i: { owner: string }) => i.owner === resume.owner).length, 0);
 });

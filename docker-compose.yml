@@ -33,6 +33,7 @@ services:
       MAIL_FROM: ${MAIL_FROM:-}
       LEGAL_OPERATOR: ${LEGAL_OPERATOR:-}
       LEGAL_CONTACT: ${LEGAL_CONTACT:-}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
     ports:
       # Для разработки и тестов: наружу сервера порт не открыт

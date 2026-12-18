@@ -23,7 +23,9 @@ export function seekerRoutes(app: FastifyInstance, sql: Sql, notify: Notifier) {
   app.put('/me/resume/visibility', writes, async (req) => {
     const user = await requireUser(sql, req);
     const { open } = parse(Visibility, req.body);
-    const [row] = await sql<{ data: Resume }[]>`select data from resumes where user_id = ${user.id}`;
+    const [row] = await sql<{ data: Resume; blocked: boolean }[]>`
+      select data, blocked_at is not null as blocked from resumes where user_id = ${user.id}`;
+    if (open && row?.blocked) throw new ApiError(403, 'blocked', 'Модератор скрыл резюме за нарушение правил');
     if (open && (!row?.data.name || !row.data.position)) {
       throw new ApiError(422, 'resume_incomplete', 'Чтобы открыть резюме, укажите имя и должность');
     }

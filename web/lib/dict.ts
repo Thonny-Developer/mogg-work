@@ -33,3 +33,12 @@ export function resumeProgress(r: Resume): number {
   ];
   return Math.round((parts.filter((p) => (typeof p === 'string' ? p.trim() : p)).length / parts.length) * 100);
 }
+
+export const REPORT_REASONS: Record<string, string> = {
+  fake: 'Ненастоящая',
+  fraud: 'Мошенничество',
+  discrimination: 'Дискриминация',
+  offensive: 'Оскорбления',
+  spam: 'Спам',
+  other: 'Другое',
+};

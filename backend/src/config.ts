@@ -22,5 +22,7 @@ export const config = {
   },
   /** Адрес сайта для ссылок в письмах */
   publicUrl: (process.env.PUBLIC_URL ?? 'http://localhost:3000').replace(/\/+$/, ''),
+  /** Почты модераторов через запятую */
+  adminEmails: (process.env.ADMIN_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
   logLevel: process.env.LOG_LEVEL ?? 'info',
 };

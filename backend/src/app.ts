@@ -13,6 +13,7 @@ import { authRoutes } from './routes/auth.ts';
 import { candidateRoutes } from './routes/candidates.ts';
 import { employerRoutes } from './routes/employer.ts';
 import { fileRoutes } from './routes/files.ts';
+import { moderationRoutes } from './routes/moderation.ts';
 import { seekerRoutes } from './routes/seeker.ts';
 import { threadRoutes } from './routes/threads.ts';
 import { vacancyRoutes } from './routes/vacancies.ts';
@@ -72,6 +73,7 @@ export async function buildApp(sql: Sql, mailer: Mailer | null = smtpMailer()) {
       threadRoutes(api, sql, notices);
       candidateRoutes(api, sql, notices);
       fileRoutes(api, sql);
+      moderationRoutes(api, sql);
     },
     { prefix: '/api' },
   );

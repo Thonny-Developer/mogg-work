@@ -135,3 +135,16 @@ export const Slots = z.object({
   minutes: z.coerce.number().int().min(15, 'Не меньше 15 минут').max(240, 'Не больше 4 часов').default(45),
   place: text(300).default(''),
 });
+
+export const REPORT_REASONS = ['fake', 'fraud', 'discrimination', 'offensive', 'spam', 'other'] as const;
+export const Report = z.object({
+  kind: z.enum(['vacancy', 'resume'], 'Непонятно, на что жалоба'),
+  target: Uuid,
+  reason: z.enum(REPORT_REASONS, 'Выберите причину'),
+  comment: text(1000).default(''),
+});
+export const Resolve = z.object({
+  kind: z.enum(['vacancy', 'resume']),
+  target: Uuid,
+  action: z.enum(['hide', 'dismiss']),
+});

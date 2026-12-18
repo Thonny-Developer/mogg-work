@@ -65,7 +65,7 @@ export function vacancyRoutes(app: FastifyInstance, sql: Sql) {
     const id = parse(Uuid, req.params.id);
     const user = await findUser(sql, req);
     const [vacancy] = await sql`
-      select ${listColumns(sql)}, v.about, v.tasks, v.needs,
+      select ${listColumns(sql)}, v.about, v.tasks, v.needs, v.blocked_reason as blocked,
         c.owner_id is not distinct from ${user?.id ?? null}::uuid as mine,
         (select json_build_object('id', a.id, 'status', a.status, 'at', floor(extract(epoch from a.created_at) * 1000)::float8)
          from applications a where a.vacancy_id = v.id and a.user_id = ${user?.id ?? null}::uuid) as application,
