@@ -6,12 +6,14 @@ import { IoAdd } from 'react-icons/io5';
 
 import { send } from '@/lib/client';
 import { COMMON_LANGUAGES, LANGUAGE_LEVELS, resumeProgress, STACKS } from '@/lib/dict';
+import { mergeResume } from '@/lib/resumeImport';
 import type { Experience, Language, LanguageLevel, Resume } from '@/lib/types';
 
 import { AvatarPicker } from './AvatarPicker';
 import { CertificatesEditor } from './CertificatesEditor';
 import { Field } from './Field';
 import { Chip } from './Filters';
+import { ResumeImport } from './ResumeImport';
 import { ResumeSheet } from './ResumeSheet';
 import { Disc, Split } from './ui';
 
@@ -87,6 +89,7 @@ export function ResumeEditor({ initial, next, share: initialShare, avatar }: { i
             </p>
           </div>
           <AvatarPicker initial={avatar} name={r.name || '?'} />
+          <ResumeImport onFound={(found) => setR((x) => mergeResume(x, found))} />
           <div className="card share">
             <label className="check">
               <input type="checkbox" checked={share.open} onChange={(e) => toggleOpen(e.target.checked)} />

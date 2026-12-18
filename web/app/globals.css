@@ -564,3 +564,4 @@ a.chip { display: inline-flex; align-items: center; }
 .rate button { font-size: 32px; display: inline-flex; color: var(--ink); min-width: 44px; min-height: 44px; align-items: center; justify-content: center; }
 .telegram h2 { display: flex; align-items: center; gap: 10px; font-size: 20px; }
 .telegram .pill { justify-self: start; }
+.resume-import .link { gap: 8px; justify-self: start; }
