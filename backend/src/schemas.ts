@@ -61,4 +61,37 @@ export const VacancyQuery = z.object({
   offset: z.coerce.number().int().min(0).max(100_000).default(0),
 });
 
-export const StatusChange = z.object({ status: z.enum(['viewed', 'interview', 'rejected'], 'Неизвестный статус') });
+
+const reply = text(4000);
+
+/** Решение работодателя. Текст необязателен: без него уходит только статус. */
+export const StatusChange = z.object({
+  status: z.enum(['viewed', 'interview', 'rejected'], 'Неизвестный статус'),
+  message: reply.default(''),
+});
+
+export const NewMessage = z.object({ body: required(1, 4000, 'Напишите сообщение') });
+
+export const TEMPLATE_KINDS = ['interview', 'reject', 'message'] as const;
+export const Template = z.object({
+  kind: z.enum(TEMPLATE_KINDS, 'Выберите, для чего шаблон'),
+  title: required(1, 80, 'Назовите шаблон'),
+  body: required(1, 4000, 'Напишите текст шаблона'),
+});
+
+export const SavedSearch = z.object({
+  q: text(100).default(''),
+  stack: Stack.default([]),
+  min: z.coerce.number().int().min(0).max(99999).default(0),
+  remote: z.boolean().default(false),
+});
+
+export const Visibility = z.object({ open: z.boolean('Нужно да или нет') });
+
+export const CandidateQuery = z.object({
+  q: text(100).default(''),
+  stack: z.string().default('').transform((s) => s.split(',').filter(Boolean)).pipe(Stack),
+  limit: z.coerce.number().int().min(1).max(200).default(60),
+});
+
+export const Invite = z.object({ vacancy: Uuid, message: reply.default('') });

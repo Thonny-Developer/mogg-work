@@ -20,5 +20,7 @@ export const config = {
     operator: process.env.LEGAL_OPERATOR ?? '',
     contact: process.env.LEGAL_CONTACT || process.env.SMTP_USER || '',
   },
+  /** Адрес сайта для ссылок в письмах */
+  publicUrl: (process.env.PUBLIC_URL ?? 'http://localhost:3000').replace(/\/+$/, ''),
   logLevel: process.env.LOG_LEVEL ?? 'info',
 };

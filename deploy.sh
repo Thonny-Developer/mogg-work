@@ -36,7 +36,7 @@ if [[ -f .env ]]; then
   { grep -E '^(SMTP_[A-Z]+|MAIL_FROM|LEGAL_[A-Z]+)=.+' .env || true; } |
     ssh "$target" 'umask 077; cat > mogg-work/.env.mail'
 fi
-ssh "$target" "SITE='$site' TRUSTED_PROXIES='$proxies' bash -s" <<'REMOTE'
+ssh "$target" "SITE='$site' TRUSTED_PROXIES='$proxies' PUBLIC_URL='https://$domain' bash -s" <<'REMOTE'
 set -euo pipefail
 cd ~/mogg-work
 sudo=; [[ $(id -u) = 0 ]] || sudo=sudo
@@ -62,8 +62,8 @@ if [[ -s .env.mail ]]; then
   cat .env.mail >> .env
 fi
 rm -f .env.mail
-sed -i '/^SITE=/d; /^TRUSTED_PROXIES=/d' .env
-printf 'SITE=%s\nTRUSTED_PROXIES=%s\n' "$SITE" "$TRUSTED_PROXIES" >> .env
+sed -i '/^SITE=/d; /^TRUSTED_PROXIES=/d; /^PUBLIC_URL=/d' .env
+printf 'SITE=%s\nTRUSTED_PROXIES=%s\nPUBLIC_URL=%s\n' "$SITE" "$TRUSTED_PROXIES" "$PUBLIC_URL" >> .env
 
 compose="$sudo docker compose -f docker-compose.yml -f docker-compose.prod.yml"
 $compose up -d --build --wait --wait-timeout 300 --remove-orphans

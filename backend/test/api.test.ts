@@ -12,9 +12,15 @@ const { seed, DEMO_EMPLOYER, DEMO_SEEKER } = await import('../src/seed.ts');
 
 const sql = connect(url);
 const letters: { to: string; code: string }[] = [];
+const notices: { to: string; subject: string; text: string }[] = [];
 let mailDown = false;
 const app = await buildApp(sql, async (to, letter) => {
   if (mailDown) throw new Error('SMTP недоступен');
+  if (!/^\d{6} /.test(letter.subject)) {
+    assert.ok(!/<script/i.test(letter.html));
+    notices.push({ to, subject: letter.subject, text: letter.text });
+    return;
+  }
   const code = letter.subject.slice(0, 6);
   assert.ok(letter.html.includes(code) && letter.text.includes(code));
   letters.push({ to, code });
@@ -38,7 +44,7 @@ const login = async (email: string) => (await call('POST', '/auth/login', { emai
 
 before(async () => {
   await sql.unsafe('drop schema public cascade; create schema public');
-  assert.deepEqual(await migrate(sql), ['001_init.sql', '002_signups.sql']);
+  assert.deepEqual(await migrate(sql), ['001_init.sql', '002_signups.sql', '003_features.sql']);
   assert.deepEqual(await migrate(sql), []);
   assert.equal(await seed(sql, 'demo-pass-1'), true);
   assert.equal(await seed(sql, 'demo-pass-1'), false);
@@ -194,4 +200,133 @@ test('демо-соискатель видит все четыре статус�
   ip++;
   const items = (await call('GET', '/me/applications', undefined, await login(DEMO_SEEKER))).body.items;
   assert.deepEqual(items.map((a: { status: string }) => a.status).sort(), ['interview', 'rejected', 'sent', 'viewed']);
+});
+
+test('переписка, решение с шаблоном и письма', async () => {
+  ip++;
+  const employer = (await signup('hr@mail.kz')).body.token;
+  const seeker = (await signup('dana@mail.kz')).body.token;
+  const stranger = await login(DEMO_SEEKER);
+  const { id: vacancy } = (await call('POST', '/vacancies', VACANCY, employer)).body;
+  await call('PUT', '/me/resume', { ...RESUME, name: 'Дана', contact: 'dana@mail.kz' }, seeker);
+  const { id } = (await call('POST', `/vacancies/${vacancy}/apply`, undefined, seeker)).body;
+
+  // Просмотры: свои не считаются
+  await call('GET', `/vacancies/${vacancy}`, undefined, employer);
+  await call('GET', `/vacancies/${vacancy}`, undefined, seeker);
+  await call('GET', `/vacancies/${vacancy}`);
+  const inbox = (await call('GET', `/me/vacancies/${vacancy}/applications`, undefined, employer)).body;
+  assert.equal(inbox.views.total, 2);
+  assert.equal(inbox.views.days.length, 14);
+  assert.equal(inbox.views.days.at(-1), 2);
+
+  assert.equal((await call('GET', `/applications/${id}/thread`, undefined, stranger)).status, 404);
+  assert.equal((await call('POST', `/applications/${id}/messages`, { body: '  ' }, seeker)).status, 400);
+  await call('POST', `/applications/${id}/messages`, { body: 'Здравствуйте! <script>' }, seeker);
+  await call('POST', `/applications/${id}/messages`, { body: 'Ещё вопрос' }, seeker);
+  await app.notices.idle();
+  // Два сообщения подряд дают одно письмо
+  assert.equal(notices.filter((n) => n.to === 'hr@mail.kz').length, 1);
+  assert.equal((await call('GET', '/me/vacancies', undefined, employer)).body.items[0].unread, 2);
+
+  const thread = (await call('GET', `/applications/${id}/thread`, undefined, employer)).body;
+  assert.equal(thread.role, 'employer');
+  assert.equal(thread.status, 'viewed');
+  assert.equal(thread.messages.length, 2);
+  assert.equal(thread.messages[0].mine, false);
+  assert.equal((await call('GET', '/me/vacancies', undefined, employer)).body.items[0].unread, 0);
+
+  const templates = (await call('GET', '/me/templates', undefined, employer)).body.items;
+  assert.equal(templates.length, 4);
+  const reject = templates.find((t: { kind: string }) => t.kind === 'reject');
+  assert.equal((await call('DELETE', `/me/templates/${reject.id}`, undefined, employer)).status, 204);
+  assert.equal((await call('GET', '/me/templates', undefined, employer)).body.items.length, 3);
+  assert.equal((await call('POST', '/me/templates', { kind: 'reject', title: '', body: 'x' }, employer)).status, 400);
+  const mine = (await call('POST', '/me/templates', { kind: 'reject', title: 'Коротко', body: 'Спасибо, {имя}, но нет.' }, employer)).body;
+  assert.equal((await call('PUT', `/me/templates/${mine.id}`, { ...mine, body: 'Спасибо, но нет.' }, stranger)).status, 404);
+
+  const rejected = await call('PATCH', `/applications/${id}`, { status: 'rejected', message: 'Спасибо, Дана, но нет.' }, employer);
+  assert.equal(rejected.body.status, 'rejected');
+  await app.notices.idle();
+  const letter = notices.at(-1)!;
+  assert.equal(letter.to, 'dana@mail.kz');
+  assert.match(letter.text, /Спасибо, Дана, но нет\./);
+  assert.match(letter.text, new RegExp(`/chat/${id}`));
+
+  const own = (await call('GET', '/me/applications', undefined, seeker)).body.items[0];
+  assert.equal(own.status, 'rejected');
+  assert.equal(own.unread, 1);
+  assert.equal((await call('GET', `/applications/${id}/thread`, undefined, seeker)).body.messages.length, 3);
+  assert.equal((await call('GET', '/me/applications', undefined, seeker)).body.items[0].unread, 0);
+});
+
+test('избранное и сохранённый поиск', async () => {
+  ip++;
+  const seeker = (await signup('fav@mail.kz')).body.token;
+  const employer = (await signup('fav-boss@mail.kz')).body.token;
+  const { items } = (await call('GET', '/vacancies?limit=1')).body;
+  assert.equal((await call('PUT', `/me/favorites/${items[0].id}`, undefined, seeker)).status, 204);
+  assert.equal((await call('PUT', `/me/favorites/${items[0].id}`, undefined, seeker)).status, 204);
+  assert.equal((await call('PUT', '/me/favorites/00000000-0000-4000-8000-000000000000', undefined, seeker)).status, 404);
+  assert.equal((await call('GET', `/vacancies/${items[0].id}`, undefined, seeker)).body.saved, true);
+  assert.equal((await call('GET', '/me/favorites', undefined, seeker)).body.items.length, 1);
+  await call('DELETE', `/me/favorites/${items[0].id}`, undefined, seeker);
+  assert.equal((await call('GET', '/me/favorites', undefined, seeker)).body.items.length, 0);
+
+  assert.equal((await call('POST', '/me/searches', {}, seeker)).body.code, 'empty_search');
+  const search = { q: 'qa', stack: ['QA'], min: 300, remote: false };
+  const a = (await call('POST', '/me/searches', search, seeker)).body;
+  const b = (await call('POST', '/me/searches', search, seeker)).body;
+  assert.equal(a.id, b.id);
+  await call('POST', '/me/searches', { q: '', stack: ['Go'], min: 0, remote: false }, seeker);
+
+  const before = notices.length;
+  await call('POST', '/vacancies', VACANCY, employer);
+  await call('POST', '/vacancies', { ...VACANCY, title: 'Дизайнер', stack: ['Figma'] }, employer);
+  await app.notices.idle();
+  const sent = notices.slice(before).filter((n) => n.to === 'fav@mail.kz');
+  assert.equal(sent.length, 1);
+  assert.match(sent[0]!.subject, /QA-инженер/);
+  const saved = (await call('GET', '/me/searches', undefined, seeker)).body.items;
+  assert.deepEqual(saved.map((s: { fresh: number }) => s.fresh).sort(), [0, 1]);
+  await call('DELETE', `/me/searches/${a.id}`, undefined, seeker);
+  assert.equal((await call('GET', '/me/searches', undefined, seeker)).body.items.length, 1);
+});
+
+test('открытое резюме, каталог и приглашение', async () => {
+  ip++;
+  const seeker = (await signup('open@mail.kz')).body.token;
+  const employer = (await signup('scout@mail.kz')).body.token;
+  assert.equal((await call('PUT', '/me/resume/visibility', { open: true }, seeker)).body.code, 'resume_incomplete');
+  await call('PUT', '/me/resume', { ...RESUME, name: 'Ерлан', skills: ['Go', 'Docker'] }, seeker);
+  const { shareId } = (await call('PUT', '/me/resume/visibility', { open: true }, seeker)).body;
+  assert.ok(shareId);
+
+  assert.equal((await call('GET', '/candidates')).status, 401);
+  const found = (await call('GET', '/candidates?stack=Go', undefined, employer)).body.items;
+  assert.deepEqual(found.map((c: { name: string }) => c.name), ['Ерлан']);
+  assert.equal(found[0].contact, undefined);
+  assert.equal((await call('GET', '/candidates?q=ерлан', undefined, employer)).body.items.length, 1);
+  assert.equal((await call('GET', '/candidates', undefined, seeker)).body.items.length, 0);
+
+  const { id: vacancy } = (await call('POST', '/vacancies', { ...VACANCY, stack: ['Go'] }, employer)).body;
+  const cv = (await call('GET', `/cv/${shareId}`, undefined, employer)).body;
+  assert.equal(cv.resume.contact, 'a@b.kz');
+  assert.equal(cv.vacancies[0].id, vacancy);
+  assert.equal(cv.vacancies[0].application, null);
+
+  const invited = await call('POST', `/cv/${shareId}/invite`, { vacancy, message: 'Ерлан, приходите!' }, employer);
+  assert.equal(invited.status, 201);
+  assert.equal((await call('POST', `/cv/${shareId}/invite`, { vacancy }, employer)).body.code, 'already');
+  await app.notices.idle();
+  assert.match(notices.at(-1)!.subject, /приглашает/);
+  const mine = (await call('GET', '/me/applications', undefined, seeker)).body.items[0];
+  assert.equal(mine.status, 'interview');
+  assert.equal(mine.invited, true);
+  assert.equal(mine.unread, 1);
+
+  await call('PUT', '/me/resume/visibility', { open: false }, seeker);
+  assert.equal((await call('GET', `/cv/${shareId}`, undefined, employer)).status, 404);
+  assert.equal((await call('GET', `/cv/${shareId}`, undefined, seeker)).body.mine, true);
+  assert.equal((await call('GET', '/candidates', undefined, employer)).body.items.length, 0);
 });

@@ -8,10 +8,19 @@ import type { Sql } from './db.ts';
 import { ApiError } from './errors.ts';
 import { LEGAL } from './legal.ts';
 import { type Mailer, smtpMailer } from './mail.ts';
+import { type Notifier, notifier } from './notify.ts';
 import { authRoutes } from './routes/auth.ts';
+import { candidateRoutes } from './routes/candidates.ts';
 import { employerRoutes } from './routes/employer.ts';
 import { seekerRoutes } from './routes/seeker.ts';
+import { threadRoutes } from './routes/threads.ts';
 import { vacancyRoutes } from './routes/vacancies.ts';
+
+declare module 'fastify' {
+  interface FastifyInstance {
+    notices: Notifier;
+  }
+}
 
 export async function buildApp(sql: Sql, mailer: Mailer | null = smtpMailer()) {
   const app = Fastify({
@@ -20,6 +29,11 @@ export async function buildApp(sql: Sql, mailer: Mailer | null = smtpMailer()) {
     trustProxy: ['loopback', 'linklocal', 'uniquelocal'],
     bodyLimit: 256 * 1024,
   });
+
+  const notices = notifier(sql, mailer, app.log);
+  app.decorate('notices', notices);
+  // Письма, начатые перед остановкой, успевают уйти
+  app.addHook('onClose', () => notices.idle());
 
   app.setErrorHandler<FastifyError>((err, req, reply) => {
     if (err instanceof ApiError) {
@@ -52,7 +66,9 @@ export async function buildApp(sql: Sql, mailer: Mailer | null = smtpMailer()) {
       authRoutes(api, sql, mailer);
       vacancyRoutes(api, sql);
       seekerRoutes(api, sql);
-      employerRoutes(api, sql);
+      employerRoutes(api, sql, notices);
+      threadRoutes(api, sql, notices);
+      candidateRoutes(api, sql, notices);
     },
     { prefix: '/api' },
   );

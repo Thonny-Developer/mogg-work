@@ -67,9 +67,16 @@ export function vacancyRoutes(app: FastifyInstance, sql: Sql) {
       select ${listColumns(sql)}, v.about, v.tasks, v.needs,
         c.owner_id is not distinct from ${user?.id ?? null}::uuid as mine,
         (select json_build_object('id', a.id, 'status', a.status, 'at', floor(extract(epoch from a.created_at) * 1000)::float8)
-         from applications a where a.vacancy_id = v.id and a.user_id = ${user?.id ?? null}::uuid) as application
+         from applications a where a.vacancy_id = v.id and a.user_id = ${user?.id ?? null}::uuid) as application,
+        exists (select 1 from favorites f where f.vacancy_id = v.id and f.user_id = ${user?.id ?? null}::uuid) as saved
       from vacancies v join companies c on c.id = v.company_id where v.id = ${id}`;
     if (!vacancy) throw notFound('Такой вакансии нет');
+    // Свои просмотры работодатель в статистике не видит. День считаем по Алматы.
+    if (!vacancy.mine && !vacancy.closed) {
+      await sql`
+        insert into vacancy_views (vacancy_id, day) values (${id}, (now() at time zone 'Asia/Almaty')::date)
+        on conflict (vacancy_id, day) do update set n = vacancy_views.n + 1`;
+    }
     return vacancy;
   });
 

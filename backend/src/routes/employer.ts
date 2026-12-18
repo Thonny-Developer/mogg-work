@@ -3,24 +3,49 @@ import type { FastifyInstance } from 'fastify';
 import { requireUser } from '../auth.ts';
 import { companyLook } from '../companyLook.ts';
 import type { Sql } from '../db.ts';
-import { notFound, parse } from '../errors.ts';
-import { NewVacancy, StatusChange, Uuid } from '../schemas.ts';
+import { ApiError, notFound, parse } from '../errors.ts';
+import type { Notifier } from '../notify.ts';
+import { NewVacancy, StatusChange, Template, Uuid } from '../schemas.ts';
 import { listColumns } from './vacancies.ts';
 
 const writes = { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } };
+const STAT_DAYS = 14;
+const MAX_TEMPLATES = 50;
 
-export function employerRoutes(app: FastifyInstance, sql: Sql) {
+/** Готовые шаблоны. {имя}, {вакансия} и {компания} сайт подставляет перед отправкой. */
+const DEFAULT_TEMPLATES = [
+  {
+    kind: 'interview', title: 'Приглашение на интервью',
+    body: 'Здравствуйте, {имя}! Спасибо за отклик на вакансию «{вакансия}». Хотим познакомиться и рассказать о работе подробнее. Когда вам удобно созвониться на 30–40 минут на этой неделе?',
+  },
+  {
+    kind: 'reject', title: 'Выбрали другого кандидата',
+    body: 'Здравствуйте, {имя}! Спасибо за интерес к вакансии «{вакансия}» и за время, которое вы потратили на отклик. Мы выбрали кандидата, чей опыт ближе к нашим задачам. Сохраним ваше резюме и напишем, если появится подходящая роль.',
+  },
+  {
+    kind: 'reject', title: 'Нужно больше опыта',
+    body: 'Здравствуйте, {имя}! Спасибо за отклик на вакансию «{вакансия}». Сейчас нам нужен человек с большим опытом в похожих задачах, поэтому продолжить не готовы. Будем рады вашему отклику на другие наши вакансии.',
+  },
+  {
+    kind: 'message', title: 'Уточнить детали',
+    body: 'Здравствуйте, {имя}! Спасибо за отклик. Подскажите, пожалуйста, когда вы готовы выйти на работу и какой формат вам удобнее: офис, гибрид или удалённо?',
+  },
+] as const;
+
+export function employerRoutes(app: FastifyInstance, sql: Sql, notify: Notifier) {
   app.get('/me/vacancies', async (req) => {
     const user = await requireUser(sql, req);
     const items = await sql`
-      select ${listColumns(sql)}, n.total as applications, n.fresh
+      select ${listColumns(sql)}, n.total as applications, n.fresh, n.unread,
+        (select coalesce(sum(w.n), 0)::int from vacancy_views w where w.vacancy_id = v.id) as views
       from vacancies v join companies c on c.id = v.company_id
       cross join lateral (
-        select count(*)::int as total, (count(*) filter (where status = 'sent'))::int as fresh
+        select count(*)::int as total, (count(*) filter (where status = 'sent'))::int as fresh,
+          coalesce(sum((select count(*) from messages m where m.application_id = a.id and m.author_id = a.user_id and m.created_at > a.employer_seen_at)), 0)::int as unread
         from applications a where a.vacancy_id = v.id
       ) n
       where c.owner_id = ${user.id} and v.closed_at is null
-      order by n.fresh desc, v.posted_at desc limit 300`;
+      order by n.fresh + n.unread desc, v.posted_at desc limit 300`;
     return { items };
   });
 
@@ -39,6 +64,7 @@ export function employerRoutes(app: FastifyInstance, sql: Sql) {
                 ${v.tasks}, ${v.needs}, ${search})
         returning id`;
     });
+    notify.searches(created!.id);
     return reply.code(201).send({ id: created!.id });
   });
 
@@ -59,23 +85,90 @@ export function employerRoutes(app: FastifyInstance, sql: Sql) {
       select ${listColumns(sql)} from vacancies v join companies c on c.id = v.company_id
       where v.id = ${id} and c.owner_id = ${user.id}`;
     if (!vacancy) throw notFound('Среди ваших вакансий такой нет');
-    const items = await sql`
-      select id, status, resume, floor(extract(epoch from created_at) * 1000)::float8 as at
-      from applications where vacancy_id = ${id} order by created_at desc limit 500`;
-    return { vacancy, items };
+    const [items, days] = await Promise.all([
+      sql`
+        select a.id, a.status, a.invited, a.resume, floor(extract(epoch from a.created_at) * 1000)::float8 as at,
+          (select count(*)::int from messages m where m.application_id = a.id and m.author_id = a.user_id and m.created_at > a.employer_seen_at) as unread
+        from applications a where a.vacancy_id = ${id} order by a.created_at desc limit 500`,
+      // Последние две недели по дням, пустые дни нулями
+      sql<{ n: number }[]>`
+        select coalesce(w.n, 0)::int as n
+        from generate_series(0, ${STAT_DAYS - 1}) g(i)
+        left join vacancy_views w on w.vacancy_id = ${id}
+          and w.day = (now() at time zone 'Asia/Almaty')::date - (${STAT_DAYS - 1} - g.i)
+        order by g.i`,
+    ]);
+    const [total] = await sql<{ n: number }[]>`select coalesce(sum(n), 0)::int as n from vacancy_views where vacancy_id = ${id}`;
+    return { vacancy, items, views: { total: total!.n, days: days.map((d) => d.n) } };
   });
 
+  /** Решение по отклику. Текст, если он есть, уходит в переписку и в письмо соискателю. */
   app.patch<{ Params: { id: string } }>('/applications/:id', writes, async (req) => {
     const user = await requireUser(sql, req);
-    const { status } = parse(StatusChange, req.body);
-    // «Просмотрен» ставится только новым откликам и не отменяет принятое решение
-    const [row] = await sql`
-      update applications a
-      set status = case when ${status} = 'viewed' and a.status <> 'sent' then a.status else ${status} end, updated_at = now()
-      from vacancies v join companies c on c.id = v.company_id
-      where a.id = ${parse(Uuid, req.params.id)} and v.id = a.vacancy_id and c.owner_id = ${user.id}
-      returning a.id, a.status`;
+    const { status, message } = parse(StatusChange, req.body);
+    const id = parse(Uuid, req.params.id);
+    const row = await sql.begin(async (tx) => {
+      // «Просмотрен» ставится только новым откликам и не отменяет принятое решение
+      const [r] = await tx<{ id: string; status: string; before: string }[]>`
+        update applications a
+        set status = case when ${status} = 'viewed' and a.status <> 'sent' then a.status else ${status} end,
+            updated_at = now(), employer_seen_at = now()
+        from vacancies v join companies c on c.id = v.company_id,
+          (select status from applications where id = ${id}) old
+        where a.id = ${id} and v.id = a.vacancy_id and c.owner_id = ${user.id}
+        returning a.id, a.status, old.status as before`;
+      if (r && message) await tx`insert into messages (application_id, author_id, body) values (${id}, ${user.id}, ${message})`;
+      return r;
+    });
     if (!row) throw notFound('Такого отклика нет');
+    if ((row.status === 'interview' || row.status === 'rejected') && (row.before !== row.status || message)) {
+      notify.status(id, row.status, message);
+    }
+    return { id: row.id, status: row.status };
+  });
+
+  app.get('/me/templates', async (req) => {
+    const user = await requireUser(sql, req);
+    const items = await sql.begin(async (tx) => {
+      const [fresh] = await tx`update users set templates_ready = true where id = ${user.id} and not templates_ready returning id`;
+      if (fresh) {
+        for (const [i, t] of DEFAULT_TEMPLATES.entries()) {
+          await tx`
+            insert into reply_templates (owner_id, kind, title, body, created_at)
+            values (${user.id}, ${t.kind}, ${t.title}, ${t.body}, now() + ${i} * interval '1 millisecond')`;
+        }
+      }
+      return tx`select id, kind, title, body from reply_templates where owner_id = ${user.id} order by created_at`;
+    });
+    return { items };
+  });
+
+  app.post('/me/templates', writes, async (req, reply) => {
+    const user = await requireUser(sql, req);
+    const t = parse(Template, req.body);
+    const [{ n } = { n: 0 }] = await sql<{ n: number }[]>`select count(*)::int as n from reply_templates where owner_id = ${user.id}`;
+    if (n >= MAX_TEMPLATES) throw new ApiError(409, 'too_many', `Шаблонов может быть до ${MAX_TEMPLATES}. Удалите ненужный.`);
+    // Пустой список готовых шаблонов больше не заполнится сам
+    await sql`update users set templates_ready = true where id = ${user.id}`;
+    const [row] = await sql`
+      insert into reply_templates (owner_id, kind, title, body) values (${user.id}, ${t.kind}, ${t.title}, ${t.body})
+      returning id, kind, title, body`;
+    return reply.code(201).send(row);
+  });
+
+  app.put<{ Params: { id: string } }>('/me/templates/:id', writes, async (req) => {
+    const user = await requireUser(sql, req);
+    const t = parse(Template, req.body);
+    const [row] = await sql`
+      update reply_templates set kind = ${t.kind}, title = ${t.title}, body = ${t.body}
+      where id = ${parse(Uuid, req.params.id)} and owner_id = ${user.id} returning id, kind, title, body`;
+    if (!row) throw notFound('Такого шаблона нет');
     return row;
+  });
+
+  app.delete<{ Params: { id: string } }>('/me/templates/:id', writes, async (req, reply) => {
+    const user = await requireUser(sql, req);
+    await sql`delete from reply_templates where id = ${parse(Uuid, req.params.id)} and owner_id = ${user.id}`;
+    return reply.code(204).send();
   });
 }

@@ -33,6 +33,7 @@ services:
       MAIL_FROM: ${MAIL_FROM:-}
       LEGAL_OPERATOR: ${LEGAL_OPERATOR:-}
       LEGAL_CONTACT: ${LEGAL_CONTACT:-}
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
     ports:
       # Нужен приложению в разработке: Metro берёт API отсюда
       - '127.0.0.1:4000:4000'
