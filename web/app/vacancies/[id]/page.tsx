@@ -10,6 +10,7 @@ import { FlyingMark, Mark, Skill, Split, VacancyRow } from '@/components/ui';
 import { FORMATS, LEVELS } from '@/lib/dict';
 import { ago, salaryRange } from '@/lib/format';
 import { getUser, load } from '@/lib/server';
+import { SITE } from '@/lib/site';
 import type { Resume, Vacancy, VacancyBrief } from '@/lib/types';
 
 type Props = { params: Promise<{ id: string }> };
@@ -17,7 +18,14 @@ const get = cache((id: string) => load<Vacancy>(`/vacancies/${encodeURIComponent
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const v = await get((await params).id);
-  return { title: `${v.title}, ${v.company.name}`, description: `${salaryRange(v.from, v.to)}. ${v.about}` };
+  const title = `${v.title}, ${v.company.name}`;
+  const description = `${salaryRange(v.from, v.to)}. ${v.about}`;
+  return {
+    title, description,
+    alternates: { canonical: `/vacancies/${v.id}` },
+    openGraph: { title, description, type: 'article', siteName: 'Mogg Work', locale: 'ru_RU' },
+    ...(v.closed && { robots: { index: false } }),
+  };
 }
 
 export default async function VacancyPage({ params }: Props) {
@@ -29,6 +37,8 @@ export default async function VacancyPage({ params }: Props) {
   const matched = v.stack.filter((s) => skills.includes(s)).length;
 
   return (
+    <>
+    {!v.closed && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jobPosting(v) }} />}
     <Split
       aside={
         <div className="stack-l">
@@ -67,8 +77,43 @@ export default async function VacancyPage({ params }: Props) {
         </section>
       )}
     </Split>
+    </>
   );
 }
+
+/** Разметка для Google Jobs. Зарплата в базе в тысячах тенге в месяц. */
+function jobPosting(v: Vacancy) {
+  const lines = [v.about, ...v.tasks.map((t) => `• ${t}`), ...v.needs.map((t) => `• ${t}`)];
+  const data = {
+    '@context': 'https://schema.org',
+    '@type': 'JobPosting',
+    title: v.title,
+    description: lines.map((l) => `<p>${escapeHtml(l)}</p>`).join(''),
+    identifier: { '@type': 'PropertyValue', name: v.company.name, value: v.id },
+    datePosted: new Date(v.postedAt).toISOString(),
+    validThrough: new Date(v.postedAt + 60 * 86_400_000).toISOString(),
+    employmentType: 'FULL_TIME',
+    directApply: true,
+    url: `${SITE}/vacancies/${v.id}`,
+    hiringOrganization: {
+      '@type': 'Organization',
+      name: v.company.name,
+      sameAs: `${SITE}/companies/${v.company.id}`,
+      ...(v.company.logo && { logo: `${SITE}${v.company.logo}` }),
+    },
+    jobLocation: { '@type': 'Place', address: { '@type': 'PostalAddress', addressLocality: v.city, addressCountry: 'KZ' } },
+    ...(v.format === 'remote' && { jobLocationType: 'TELECOMMUTE', applicantLocationRequirements: { '@type': 'Country', name: 'Kazakhstan' } }),
+    baseSalary: {
+      '@type': 'MonetaryAmount',
+      currency: 'KZT',
+      value: { '@type': 'QuantitativeValue', minValue: v.from * 1000, maxValue: v.to * 1000, unitText: 'MONTH' },
+    },
+  };
+  // Закрывающий тег внутри строки сломал бы страницу
+  return JSON.stringify(data).replace(/</g, '\\u003c');
+}
+
+const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 const Points = ({ title, items }: { title: string; items: string[] }) =>
   items.length ? <section><h2>{title}</h2><ul className="points">{items.map((t) => <li key={t}>{t}</li>)}</ul></section> : null;

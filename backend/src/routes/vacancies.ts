@@ -100,6 +100,15 @@ export function vacancyRoutes(app: FastifyInstance, sql: Sql) {
     return { items };
   });
 
+  /** Для карты сайта: только открытые вакансии и компании, у которых они есть */
+  app.get('/sitemap', async () => {
+    const [vacancies, companies] = await Promise.all([
+      sql`select id, floor(extract(epoch from posted_at) * 1000)::float8 as at from vacancies where closed_at is null order by posted_at desc limit 40000`,
+      sql`select distinct company_id as id from vacancies where closed_at is null limit 10000`,
+    ]);
+    return { vacancies, companies };
+  });
+
   app.get<{ Params: { id: string } }>('/companies/:id', async (req) => {
     const id = parse(Uuid, req.params.id);
     const [company] = await sql`

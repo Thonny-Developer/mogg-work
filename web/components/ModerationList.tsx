@@ -5,7 +5,7 @@ import { useState } from 'react';
 
 import { send } from '@/lib/client';
 import { REPORT_REASONS } from '@/lib/dict';
-import { ago } from '@/lib/format';
+import { ago, plural } from '@/lib/format';
 import type { ReportItem } from '@/lib/types';
 
 export function ModerationList({ initial }: { initial: ReportItem[] }) {
@@ -39,7 +39,7 @@ export function ModerationList({ initial }: { initial: ReportItem[] }) {
       {items.map((i) => (
         <article key={`${i.kind}:${i.target}`} className="card moderation">
           <div>
-            <small className="muted">{i.kind === 'vacancy' ? 'Вакансия' : 'Резюме'} · {i.count} {plural(i.count)} · первая {ago(i.at)}</small>
+            <small className="muted">{i.kind === 'vacancy' ? 'Вакансия' : 'Резюме'} · {i.count} {plural(i.count, 'жалоба', 'жалобы', 'жалоб')} · первая {ago(i.at)}</small>
             <h3><Link href={i.link} className="inline" target="_blank">{i.title || 'Без названия'}</Link></h3>
             <p>{i.subtitle}{i.ownerEmail && <span className="muted"> · {i.ownerEmail}</span>}</p>
           </div>
@@ -56,4 +56,3 @@ export function ModerationList({ initial }: { initial: ReportItem[] }) {
   );
 }
 
-const plural = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? 'жалоба' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'жалобы' : 'жалоб');
