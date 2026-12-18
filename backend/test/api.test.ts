@@ -189,8 +189,19 @@ test('путь целиком: вакансия, отклик, статус, с�
   assert.equal(mine[0].vacancy.company.name, 'Жұлдыз');
   assert.equal((await call('GET', '/me/vacancies', undefined, employer)).body.items[0].applications, 1);
 
+  const edited = { ...VACANCY, title: 'QA-инженер, правка', to: 900, tasks: ['Писать сценарии', 'Учить новичков'] };
+  assert.equal((await call('PUT', `/vacancies/${id}`, edited, stranger)).status, 404);
+  assert.ok((await call('PUT', `/vacancies/${id}`, { ...edited, to: 1 }, employer)).body.fields.to);
+  assert.equal((await call('PUT', `/vacancies/${id}`, edited, employer)).status, 200);
+  const after = (await call('GET', `/vacancies/${id}`)).body;
+  assert.equal(after.title, 'QA-инженер, правка');
+  assert.equal(after.to, 900);
+  assert.deepEqual(after.tasks, edited.tasks);
+  assert.equal((await call('GET', `/vacancies?q=${encodeURIComponent('правка')}`)).body.total, 1);
+
   assert.equal((await call('DELETE', `/vacancies/${id}`, undefined, stranger)).status, 404);
   assert.equal((await call('DELETE', `/vacancies/${id}`, undefined, employer)).status, 204);
+  assert.equal((await call('PUT', `/vacancies/${id}`, edited, employer)).status, 404);
   assert.equal((await call('GET', '/vacancies?limit=300')).body.total, 22);
   assert.equal((await call('GET', '/me/applications', undefined, seeker)).body.items[0].vacancy.closed, true);
   assert.equal((await call('DELETE', `/me/applications/${first.body.id}`, undefined, stranger)).status, 404);

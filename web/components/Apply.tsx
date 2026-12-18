@@ -57,6 +57,7 @@ export function Apply({ vacancy: v, signedIn }: { vacancy: Vacancy; signedIn: bo
     ) : (
       <div className="apply-line">
         <Link href={`/hire/${v.id}`} className="pill pill-sky">Отклики <Disc /></Link>
+        <Link href={`/hire/${v.id}/edit`} className="link">Изменить</Link>
         <button className="link" onClick={() => setConfirming(true)}>Снять с публикации</button>
       </div>
     );

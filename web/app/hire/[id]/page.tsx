@@ -47,7 +47,10 @@ export default async function HirePage({ params }: { params: Promise<{ id: strin
             </ul>
           </section>
           <Link href={`/vacancies/${v.id}`} className="pill pill-white">Открыть вакансию <Disc /></Link>
-          <Link href="/hire" className="link">Все ваши вакансии</Link>
+          <div className="links">
+            <Link href={`/hire/${v.id}/edit`} className="link">Изменить вакансию</Link>
+            <Link href="/hire" className="link">Все ваши вакансии</Link>
+          </div>
         </div>
       }
     >

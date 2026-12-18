@@ -68,6 +68,31 @@ export function employerRoutes(app: FastifyInstance, sql: Sql, notify: Notifier)
     return reply.code(201).send({ id: created!.id });
   });
 
+  /** Правка открытой вакансии. Отклики остаются, соискатели видят новый текст. */
+  app.put<{ Params: { id: string } }>('/vacancies/:id', writes, async (req) => {
+    const user = await requireUser(sql, req);
+    const id = parse(Uuid, req.params.id);
+    const v = parse(NewVacancy, req.body);
+    const search = [v.title, v.company, v.city, ...v.stack].join(' ').toLowerCase();
+    const updated = await sql.begin(async (tx) => {
+      const [own] = await tx`
+        select v.id from vacancies v join companies c on c.id = v.company_id
+        where v.id = ${id} and c.owner_id = ${user.id} and v.closed_at is null for update of v`;
+      if (!own) return null;
+      const { color, mark } = companyLook(v.company);
+      const [company] = await tx<{ id: string }[]>`
+        insert into companies (owner_id, name, city, color, mark) values (${user.id}, ${v.company}, ${v.city}, ${color}, ${mark})
+        on conflict (owner_id, name) do update set name = excluded.name returning id`;
+      return tx`
+        update vacancies set company_id = ${company!.id}, title = ${v.title}, salary_from = ${v.from}, salary_to = ${v.to},
+          city = ${v.city}, format = ${v.format}, level = ${v.level}, stack = ${v.stack}, about = ${v.about},
+          tasks = ${v.tasks}, needs = ${v.needs}, search = ${search}
+        where id = ${id} returning id`;
+    });
+    if (!updated) throw notFound('Среди ваших открытых вакансий такой нет');
+    return { id };
+  });
+
   app.delete<{ Params: { id: string } }>('/vacancies/:id', writes, async (req, reply) => {
     const user = await requireUser(sql, req);
     const [closed] = await sql`

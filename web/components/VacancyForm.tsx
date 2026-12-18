@@ -16,13 +16,20 @@ import { Disc, Skill, Split } from './ui';
 const lines = (t: string) => t.split('\n').map((s) => s.trim()).filter(Boolean);
 const digits = (t: string) => t.replace(/\D/g, '');
 
-export function VacancyForm({ company, city }: { company: string; city: string }) {
+export type VacancyDraft = {
+  company: string; city: string; title: string; from: string; to: string; format: Format; level: Level; stack: string[];
+  about: string; tasks: string; needs: string;
+};
+
+export const blankVacancy = (company: string, city: string): VacancyDraft => ({
+  company, city, title: '', from: '', to: '', format: 'office', level: 'middle', stack: [], about: '', tasks: '', needs: '',
+});
+
+/** Новая вакансия или правка существующей, если передан editId */
+export function VacancyForm({ initial, editId }: { initial: VacancyDraft; editId?: string }) {
   const router = useRouter();
   const form = useRef<HTMLFormElement>(null);
-  const [f, setF] = useState({
-    company, city, title: '', from: '', to: '', format: 'office' as Format, level: 'middle' as Level, stack: [] as string[],
-    about: '', tasks: '', needs: '',
-  });
+  const [f, setF] = useState(initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [fail, setFail] = useState('');
   const [busy, setBusy] = useState(false);
@@ -43,13 +50,15 @@ export function VacancyForm({ company, city }: { company: string; city: string }
     setBusy(true);
     setFail('');
     try {
-      const { id } = await send<{ id: string }>('POST', '/vacancies', {
-        ...f, from: Number(f.from), to: Number(f.to), tasks: lines(f.tasks), needs: lines(f.needs),
-      });
+      const body = { ...f, from: Number(f.from), to: Number(f.to), tasks: lines(f.tasks), needs: lines(f.needs) };
+      const { id } = editId
+        ? await send<{ id: string }>('PUT', `/vacancies/${editId}`, body)
+        : await send<{ id: string }>('POST', '/vacancies', body);
       router.push(`/vacancies/${id}`);
+      router.refresh();
     } catch (err) {
       const x = err as ApiFail;
-      if (x.status === 401) return router.push('/login?next=/hire/new');
+      if (x.status === 401) return router.push(`/login?next=${editId ? `/hire/${editId}/edit` : '/hire/new'}`);
       setErrors(x.fields ?? {});
       setFail(x.message);
       setBusy(false);
@@ -71,7 +80,7 @@ export function VacancyForm({ company, city }: { company: string; city: string }
       scroll
       aside={
         <form ref={form} className="stack-l" onSubmit={submit} noValidate>
-          <h1>Новая вакансия</h1>
+          <h1>{editId ? 'Правка вакансии' : 'Новая вакансия'}</h1>
           <Field label="Компания" maxLength={80} autoComplete="organization" value={f.company} onText={(company) => set({ company })} error={errors.company} />
           <Field label="Должность" maxLength={120} placeholder="Например, iOS-разработчик" value={f.title} onText={(title) => set({ title })} error={errors.title} />
           <div className="pair">
@@ -92,7 +101,7 @@ export function VacancyForm({ company, city }: { company: string; city: string }
           <Field area label="Что делать" hint="Каждая задача с новой строки" value={f.tasks} onText={(tasks) => set({ tasks })} error={errors.tasks} />
           <Field area label="Что важно" hint="Каждое требование с новой строки" value={f.needs} onText={(needs) => set({ needs })} error={errors.needs} />
           {fail && <p className="field-error" role="alert">{fail}</p>}
-          <button className="pill" disabled={busy}>Опубликовать <Disc><IoArrowUp /></Disc></button>
+          <button className="pill" disabled={busy}>{editId ? 'Сохранить' : 'Опубликовать'} <Disc><IoArrowUp /></Disc></button>
         </form>
       }
     >
