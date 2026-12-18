@@ -9,6 +9,7 @@ import { listColumns } from './vacancies.ts';
 
 const writes = { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } };
 const MAX_SEARCHES = 20;
+const KEEP = ['languages'] as const;
 
 export function seekerRoutes(app: FastifyInstance, sql: Sql, notify: Notifier) {
   app.get('/me/resume', async (req) => {
@@ -34,6 +35,9 @@ export function seekerRoutes(app: FastifyInstance, sql: Sql, notify: Notifier) {
   app.put('/me/resume', writes, async (req) => {
     const user = await requireUser(sql, req);
     const resume = parse(Resume, req.body);
+    // Поля, которых клиент не прислал, берём из сохранённого резюме
+    const [old] = await sql<{ data: Resume }[]>`select data from resumes where user_id = ${user.id}`;
+    for (const key of KEEP) if (resume[key] === undefined && old?.data[key]) Object.assign(resume, { [key]: old.data[key] });
     const [row] = await sql<{ open: boolean; share_id: string }[]>`
       insert into resumes (user_id, data) values (${user.id}, ${sql.json(resume)})
       on conflict (user_id) do update set data = excluded.data, updated_at = now()

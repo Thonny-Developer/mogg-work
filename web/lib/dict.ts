@@ -1,4 +1,4 @@
-import type { Format, Level, Resume, Status } from './types';
+import type { Format, LanguageLevel, Level, Resume, Status } from './types';
 
 export const STACKS = [
   'React', 'TypeScript', 'Node.js', 'Python', 'Go', 'Java', 'Kotlin', 'Swift', 'React Native',
@@ -15,8 +15,16 @@ export const STATUS_ORDER: Status[] = ['sent', 'viewed', 'interview', 'rejected'
 export const SALARY_STEPS = Array.from({ length: 12 }, (_, i) => 200 + i * 200);
 
 export const EMPTY_RESUME: Resume = {
-  name: '', position: '', city: '', salary: '', contact: '', about: '', skills: [], experience: [], education: '',
+  name: '', position: '', city: '', salary: '', contact: '', about: '', skills: [], experience: [], education: '', languages: [],
 };
+
+/** Общеевропейская шкала владения языком */
+export const LANGUAGE_LEVELS: Record<LanguageLevel, string> = {
+  A1: 'A1 · начальный', A2: 'A2 · элементарный', B1: 'B1 · средний', B2: 'B2 · выше среднего',
+  C1: 'C1 · продвинутый', C2: 'C2 · в совершенстве', native: 'Родной',
+};
+export const levelShort = (l: LanguageLevel) => (l === 'native' ? 'родной' : l);
+export const COMMON_LANGUAGES = ['Казахский', 'Русский', 'Английский', 'Китайский', 'Турецкий', 'Немецкий'];
 
 export function resumeProgress(r: Resume): number {
   const parts = [

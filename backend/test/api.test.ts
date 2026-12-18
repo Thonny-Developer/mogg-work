@@ -303,7 +303,12 @@ test('открытое резюме, каталог и приглашение', 
   const seeker = (await signup('open@mail.kz')).body.token;
   const employer = (await signup('scout@mail.kz')).body.token;
   assert.equal((await call('PUT', '/me/resume/visibility', { open: true }, seeker)).body.code, 'resume_incomplete');
+  const langs = [{ name: 'Английский', level: 'B2' }, { name: 'Казахский', level: 'native' }];
+  assert.equal((await call('PUT', '/me/resume', { ...RESUME, languages: [{ name: 'Английский', level: 'A3' }] }, seeker)).status, 400);
+  await call('PUT', '/me/resume', { ...RESUME, name: 'Ерлан', skills: ['Go', 'Docker'], languages: langs }, seeker);
+  // Приложение присылает резюме без языков: сохранённые остаются
   await call('PUT', '/me/resume', { ...RESUME, name: 'Ерлан', skills: ['Go', 'Docker'] }, seeker);
+  assert.deepEqual((await call('GET', '/me/resume', undefined, seeker)).body.resume.languages, langs);
   const { shareId } = (await call('PUT', '/me/resume/visibility', { open: true }, seeker)).body;
   assert.ok(shareId);
 
@@ -312,6 +317,8 @@ test('открытое резюме, каталог и приглашение', 
   assert.deepEqual(found.map((c: { name: string }) => c.name), ['Ерлан']);
   assert.equal(found[0].contact, undefined);
   assert.equal((await call('GET', '/candidates?q=ерлан', undefined, employer)).body.items.length, 1);
+  assert.equal((await call('GET', `/candidates?lang=${encodeURIComponent('английский')}`, undefined, employer)).body.items.length, 1);
+  assert.equal((await call('GET', `/candidates?lang=${encodeURIComponent('Немецкий')}`, undefined, employer)).body.items.length, 0);
   assert.equal((await call('GET', '/candidates', undefined, seeker)).body.items.length, 0);
 
   const { id: vacancy } = (await call('POST', '/vacancies', { ...VACANCY, stack: ['Go'] }, employer)).body;

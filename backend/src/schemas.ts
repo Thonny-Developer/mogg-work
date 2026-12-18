@@ -9,6 +9,7 @@ const text = (max: number) => z.string('Нужен текст').trim().max(max, 
 const required = (min: number, max: number, message: string) => text(max).min(min, message);
 
 export const Uuid = z.uuid('Неверный адрес');
+export const LANGUAGE_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2', 'native'] as const;
 export const Stack = z.array(z.enum(STACKS, 'Неизвестная технология')).max(STACKS.length).transform((s) => [...new Set(s)]);
 
 export const Credentials = z.object({
@@ -31,6 +32,11 @@ export const Resume = z.object({
   experience: z
     .array(z.object({ id: text(40), role: text(120), company: text(120), period: text(60), details: text(2000) }))
     .max(30, 'Не больше 30 мест работы'),
+  // Приложение этих полей не знает и не присылает: тогда сервер оставляет сохранённые
+  languages: z
+    .array(z.object({ name: required(1, 40, 'Укажите язык'), level: z.enum(LANGUAGE_LEVELS, 'Выберите уровень') }))
+    .max(10, 'Не больше 10 языков')
+    .optional(),
 });
 export type Resume = z.output<typeof Resume>;
 
@@ -90,6 +96,7 @@ export const Visibility = z.object({ open: z.boolean('Нужно да или н�
 
 export const CandidateQuery = z.object({
   q: text(100).default(''),
+  lang: text(40).default(''),
   stack: z.string().default('').transform((s) => s.split(',').filter(Boolean)).pipe(Stack),
   limit: z.coerce.number().int().min(1).max(200).default(60),
 });

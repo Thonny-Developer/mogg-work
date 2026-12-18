@@ -441,3 +441,13 @@ a.chip { display: inline-flex; align-items: center; }
 .apply-form .apply-text { display: block; padding: 4px 12px 8px; }
 .letter { display: grid; gap: 6px; margin-bottom: 12px; padding: 18px 22px; border-radius: 22px; background: var(--sky); color: var(--ink); }
 .letter p { white-space: pre-line; overflow-wrap: anywhere; }
+
+/* Языки */
+.lang { grid-template-columns: 1fr 1fr; align-items: end; }
+.lang .link { grid-column: 1 / -1; }
+.field select { width: 100%; min-height: 56px; padding: 0 16px; border-radius: 16px; background: var(--white); border: 2px solid var(--white); font: inherit; color: inherit; outline: 0; }
+.field select:focus { border-color: var(--ink); }
+.langs { display: grid; gap: 6px; }
+.langs li { display: flex; justify-content: space-between; gap: 16px; max-width: 360px; }
+.langs b { font-weight: 600; color: var(--sky-text); }
+@media (max-width: 900px) { .lang { grid-template-columns: 1fr; } }

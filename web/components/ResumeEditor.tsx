@@ -5,8 +5,8 @@ import { useEffect, useRef, useState } from 'react';
 import { IoAdd } from 'react-icons/io5';
 
 import { send } from '@/lib/client';
-import { resumeProgress, STACKS } from '@/lib/dict';
-import type { Experience, Resume } from '@/lib/types';
+import { COMMON_LANGUAGES, LANGUAGE_LEVELS, resumeProgress, STACKS } from '@/lib/dict';
+import type { Experience, Language, LanguageLevel, Resume } from '@/lib/types';
 
 import { Field } from './Field';
 import { Chip } from './Filters';
@@ -56,6 +56,8 @@ export function ResumeEditor({ initial, next, share: initialShare }: { initial: 
   const set = (p: Partial<Resume>) => setR((x) => ({ ...x, ...p }));
   const job = (id: string, p: Partial<Experience>) =>
     setR((x) => ({ ...x, experience: x.experience.map((e) => (e.id === id ? { ...e, ...p } : e)) }));
+  const langs = r.languages ?? [];
+  const setLang = (i: number, p: Partial<Language>) => set({ languages: langs.map((l, j) => (j === i ? { ...l, ...p } : l)) });
   const progress = resumeProgress(r);
   const ready = !!(r.name.trim() && r.position.trim() && r.contact.trim());
 
@@ -135,6 +137,30 @@ export function ResumeEditor({ initial, next, share: initialShare }: { initial: 
             )}
           </section>
           <Field area label="Образование" maxLength={1000} rows={2} value={r.education} onText={(education) => set({ education })} />
+          <section>
+            <h2>Языки</h2>
+            {langs.map((l, i) => (
+              <div key={i} className="card lang pop">
+                <Field label={`Язык ${i + 1}`} maxLength={40} list="languages" value={l.name} onText={(name) => setLang(i, { name })} />
+                <div className="field">
+                  <label htmlFor={`level-${i}`}>Уровень</label>
+                  <select id={`level-${i}`} value={l.level} onChange={(e) => setLang(i, { level: e.target.value as LanguageLevel })}>
+                    {Object.entries(LANGUAGE_LEVELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                  </select>
+                </div>
+                <button type="button" className="link" onClick={() => set({ languages: langs.filter((_, j) => j !== i) })}>Удалить язык {i + 1}</button>
+              </div>
+            ))}
+            <datalist id="languages">{COMMON_LANGUAGES.map((n) => <option key={n} value={n} />)}</datalist>
+            {langs.length < 10 && (
+              <button
+                type="button" className="pill pill-white"
+                onClick={() => set({ languages: [...langs, { name: COMMON_LANGUAGES.find((n) => !langs.some((l) => l.name === n)) ?? '', level: 'B1' }] })}
+              >
+                Добавить язык <Disc><IoAdd /></Disc>
+              </button>
+            )}
+          </section>
         </form>
       }
     >

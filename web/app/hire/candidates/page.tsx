@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { IoArrowForward, IoSearch } from 'react-icons/io5';
 
 import { Empty, Skill, Split } from '@/components/ui';
-import { STACKS } from '@/lib/dict';
+import { COMMON_LANGUAGES, levelShort, STACKS } from '@/lib/dict';
 import { ago, groupDigits, plural } from '@/lib/format';
 import { load } from '@/lib/server';
 import type { Candidate } from '@/lib/types';
@@ -18,14 +18,16 @@ export default async function Candidates({ searchParams }: { searchParams: Promi
   const p = await searchParams;
   const q = one(p.q).slice(0, 100);
   const stacks = one(p.stack).split(',').filter((s) => STACKS.includes(s));
-  const href = (next: string[]) => {
+  const lang = COMMON_LANGUAGES.includes(one(p.lang)) ? one(p.lang) : '';
+  const href = (next: string[], nextLang = lang) => {
     const u = new URLSearchParams();
     if (q) u.set('q', q);
     if (next.length) u.set('stack', next.join(','));
+    if (nextLang) u.set('lang', nextLang);
     const s = u.toString();
     return s ? `/hire/candidates?${s}` : '/hire/candidates';
   };
-  const query = new URLSearchParams({ q, stack: stacks.join(',') });
+  const query = new URLSearchParams({ q, stack: stacks.join(','), lang });
   const { items } = await load<{ items: Candidate[] }>(`/candidates?${query}`, '/hire/candidates');
 
   return (
@@ -37,6 +39,7 @@ export default async function Candidates({ searchParams }: { searchParams: Promi
             <IoSearch aria-hidden />
             <input type="text" name="q" defaultValue={q} maxLength={100} placeholder="Имя, должность, город" aria-label="Поиск кандидатов" />
             {stacks.length > 0 && <input type="hidden" name="stack" value={stacks.join(',')} />}
+            {lang && <input type="hidden" name="lang" value={lang} />}
           </form>
           <div className="chips">
             {STACKS.map((s) => {
@@ -48,7 +51,14 @@ export default async function Candidates({ searchParams }: { searchParams: Promi
               );
             })}
           </div>
-          {(q || stacks.length > 0) && <Link href="/hire/candidates" className="link">Сбросить фильтры</Link>}
+          <div className="chips" aria-label="Язык">
+            {COMMON_LANGUAGES.map((l) => (
+              <Link key={l} href={href(stacks, lang === l ? '' : l)} className={lang === l ? 'chip chip-on' : 'chip'} aria-pressed={lang === l} scroll={false}>
+                {l}
+              </Link>
+            ))}
+          </div>
+          {(q || lang || stacks.length > 0) && <Link href="/hire/candidates" className="link">Сбросить фильтры</Link>}
           <Link href="/hire" className="link">К вакансиям</Link>
         </div>
       }
@@ -64,6 +74,9 @@ export default async function Candidates({ searchParams }: { searchParams: Promi
                   <span className="row-note">
                     {[c.position, c.city, c.salary && `от ${groupDigits(Number(c.salary))} тыс. ₸`].filter(Boolean).join(', ')}
                   </span>
+                  {c.languages.length > 0 && (
+                    <span className="row-note">{c.languages.map((l) => `${l.name} ${levelShort(l.level)}`).join(', ')}</span>
+                  )}
                   {c.skills.length > 0 && <ul className="tags">{c.skills.map((s) => <Skill key={s} name={s} matched={stacks.includes(s)} />)}</ul>}
                   <span className="row-note">Обновлено {ago(c.at)}</span>
                 </span>

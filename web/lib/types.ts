@@ -16,9 +16,11 @@ export type Vacancy = VacancyBrief & {
 export type VacancyPage = { items: VacancyBrief[]; total: number; histogram: number[] };
 
 export type Experience = { id: string; role: string; company: string; period: string; details: string };
+export type LanguageLevel = 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2' | 'native';
+export type Language = { name: string; level: LanguageLevel };
 export type Resume = {
   name: string; position: string; city: string; salary: string; contact: string; about: string; skills: string[];
-  experience: Experience[]; education: string;
+  experience: Experience[]; education: string; languages?: Language[];
 };
 export type MyApplication = { id: string; status: Status; at: number; vacancy: VacancyBrief; invited: boolean; unread: number };
 export type MyVacancy = VacancyBrief & { applications: number; fresh: number; unread: number; views: number };
@@ -31,7 +33,7 @@ export type Thread = {
 export type TemplateKind = 'interview' | 'reject' | 'message';
 export type ReplyTemplate = { id: string; kind: TemplateKind; title: string; body: string };
 export type SavedSearch = { id: string; q: string; stack: string[]; min: number; remote: boolean; at: number; fresh: number };
-export type Candidate = { id: string; name: string; position: string; city: string; salary: string; skills: string[]; at: number };
+export type Candidate = { id: string; name: string; position: string; city: string; salary: string; skills: string[]; languages: Language[]; at: number };
 export type Cv = {
   id: string; resume: Resume; open: boolean; mine: boolean; at: number;
   vacancies: { id: string; title: string; company: string; application: string | null }[];

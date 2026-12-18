@@ -1,3 +1,4 @@
+import { levelShort } from '@/lib/dict';
 import { groupDigits } from '@/lib/format';
 import type { Resume } from '@/lib/types';
 
@@ -29,6 +30,12 @@ export function ResumeSheet({ resume: r }: { resume: Resume }) {
         </section>
       )}
       {r.education && <section><h4>Образование</h4><p>{r.education}</p></section>}
+      {!!r.languages?.length && (
+        <section>
+          <h4>Языки</h4>
+          <ul className="langs">{r.languages.map((l) => <li key={l.name}><span>{l.name}</span><b>{levelShort(l.level)}</b></li>)}</ul>
+        </section>
+      )}
     </div>
   );
 }

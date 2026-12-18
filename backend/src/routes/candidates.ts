@@ -16,10 +16,11 @@ export function candidateRoutes(app: FastifyInstance, sql: Sql, notify: Notifier
     const words = f.q.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
     const items = await sql`
       select r.share_id as id, r.data->>'name' as name, r.data->>'position' as position, r.data->>'city' as city,
-        r.data->>'salary' as salary, r.data->'skills' as skills, floor(extract(epoch from r.updated_at) * 1000)::float8 as at
+        r.data->>'salary' as salary, r.data->'skills' as skills, coalesce(r.data->'languages', '[]') as languages, floor(extract(epoch from r.updated_at) * 1000)::float8 as at
       from resumes r
       where r.open and r.user_id <> ${user.id}
         ${f.stack.length ? sql`and r.data->'skills' ?| ${f.stack}::text[]` : sql``}
+        ${f.lang ? sql`and exists (select 1 from jsonb_array_elements(coalesce(r.data->'languages', '[]')) l where lower(l->>'name') = ${f.lang.toLowerCase()})` : sql``}
         ${words.reduce(
           (rest, w) => sql`${rest} and lower(concat_ws(' ', r.data->>'name', r.data->>'position', r.data->>'city', r.data->>'about')) like ${`%${w.replace(/[\\%_]/g, '\\$&')}%`}`,
           sql``,
