@@ -8,9 +8,10 @@ import { STACKS } from '@/lib/dict';
 import { type FilterState, filterUrl } from '@/lib/filters';
 
 import { salaryLabel, SalaryFilter } from './SalaryFilter';
+import { SaveSearch } from './SaveSearch';
 
 /** Состояние фильтров живёт в адресе: ссылкой можно поделиться, кнопка «Назад» работает */
-export function Filters({ initial, bars }: { initial: FilterState; bars: number[] }) {
+export function Filters({ initial, bars, signedIn }: { initial: FilterState; bars: number[]; signedIn: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [f, setF] = useState(initial);
@@ -58,6 +59,7 @@ export function Filters({ initial, bars }: { initial: FilterState; bars: number[
       {url !== '/vacancies' && (
         <button type="button" className="link" onClick={() => setF({ q: '', stacks: [], step: 0, remote: false })}>Сбросить фильтры</button>
       )}
+      {signedIn && url !== '/vacancies' && <SaveSearch f={f} />}
     </form>
   );
 }

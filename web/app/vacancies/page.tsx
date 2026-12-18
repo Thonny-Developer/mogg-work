@@ -6,7 +6,7 @@ import { Empty, Split, VacancyRow } from '@/components/ui';
 import { SALARY_STEPS, STACKS } from '@/lib/dict';
 import { filterUrl } from '@/lib/filters';
 import { vacanciesWord } from '@/lib/format';
-import { load } from '@/lib/server';
+import { getUser, load } from '@/lib/server';
 import type { VacancyPage } from '@/lib/types';
 
 export const metadata: Metadata = { title: 'Вакансии' };
@@ -28,10 +28,10 @@ export default async function Vacancies({ searchParams }: { searchParams: Promis
   const url = filterUrl(state);
   const query = new URLSearchParams(url.split('?')[1]);
   query.set('limit', String(limit));
-  const page = await load<VacancyPage>(`/vacancies?${query}`);
+  const [page, user] = await Promise.all([load<VacancyPage>(`/vacancies?${query}`), getUser()]);
 
   return (
-    <Split aside={<><h1 className="sr">Поиск вакансий</h1><Filters initial={state} bars={page.histogram} /></>}>
+    <Split aside={<><h1 className="sr">Поиск вакансий</h1><Filters initial={state} bars={page.histogram} signedIn={!!user} />{user && <Link href="/saved" className="link">Избранное и сохранённые поиски</Link>}</>}>
       <h2 aria-live="polite">{page.total} {vacanciesWord(page.total)}</h2>
       <div className="rows">
         {page.items.map((v) => <VacancyRow key={v.id} vacancy={v} />)}

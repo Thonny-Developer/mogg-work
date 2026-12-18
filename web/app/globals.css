@@ -390,3 +390,14 @@ strong { font-weight: 600; }
   .composer { position: static; }
   .bubble { max-width: 88%; }
 }
+
+/* Сохранённое */
+.save-on .disc { color: var(--coral); }
+.save-search { gap: 8px; text-align: left; }
+.save-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-weight: 600; font-size: 15px; }
+.searches { display: grid; gap: 6px; margin-top: 12px; }
+.searches li { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 18px; border-radius: 20px; background: var(--white); }
+.searches a { flex: 1; min-width: 0; display: grid; padding: 6px 0; }
+.searches small { color: var(--sky-text); font-size: 14px; }
+.searches button { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; font-size: 20px; }
+@media (hover: hover) { .searches button:hover { background: var(--sky); } }

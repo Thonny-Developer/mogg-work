@@ -4,6 +4,7 @@ import { cache } from 'react';
 import { IoCalendar, IoChevronForward, IoNavigate, IoTrendingUp } from 'react-icons/io5';
 
 import { Apply } from '@/components/Apply';
+import { SaveVacancy } from '@/components/SaveVacancy';
 import { FlyingMark, Mark, Skill, Split } from '@/components/ui';
 import { FORMATS, LEVELS } from '@/lib/dict';
 import { ago, salaryRange } from '@/lib/format';
@@ -44,6 +45,7 @@ export default async function VacancyPage({ params }: Props) {
           {skills.length > 0 && !v.mine && (
             <p className="muted">{matched ? `В вашем резюме есть ${matched} из ${v.stack.length}` : 'Этих навыков пока нет в вашем резюме'}</p>
           )}
+          {user && !v.mine && <SaveVacancy id={v.id} initial={v.saved} />}
         </div>
       }
     >
