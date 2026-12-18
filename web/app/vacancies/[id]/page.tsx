@@ -5,11 +5,11 @@ import { IoCalendar, IoChevronForward, IoNavigate, IoTrendingUp } from 'react-ic
 
 import { Apply } from '@/components/Apply';
 import { SaveVacancy } from '@/components/SaveVacancy';
-import { FlyingMark, Mark, Skill, Split } from '@/components/ui';
+import { FlyingMark, Mark, Skill, Split, VacancyRow } from '@/components/ui';
 import { FORMATS, LEVELS } from '@/lib/dict';
 import { ago, salaryRange } from '@/lib/format';
 import { getUser, load } from '@/lib/server';
-import type { Resume, Vacancy } from '@/lib/types';
+import type { Resume, Vacancy, VacancyBrief } from '@/lib/types';
 
 type Props = { params: Promise<{ id: string }> };
 const get = cache((id: string) => load<Vacancy>(`/vacancies/${encodeURIComponent(id)}`));
@@ -21,7 +21,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function VacancyPage({ params }: Props) {
   const { id } = await params;
-  const [v, user] = await Promise.all([get(id), getUser()]);
+  const [v, user, similar] = await Promise.all([
+    get(id), getUser(), load<{ items: VacancyBrief[] }>(`/vacancies/${encodeURIComponent(id)}/similar`),
+  ]);
   const skills = user ? ((await load<{ resume: Resume | null }>('/me/resume')).resume?.skills ?? []) : [];
   const matched = v.stack.filter((s) => skills.includes(s)).length;
 
@@ -55,6 +57,12 @@ export default async function VacancyPage({ params }: Props) {
         <Points title="Что важно" items={v.needs} />
       </article>
       <Apply vacancy={v} signedIn={!!user} />
+      {similar.items.length > 0 && (
+        <section className="similar">
+          <h2>Похожие вакансии</h2>
+          <div className="rows">{similar.items.map((x) => <VacancyRow key={x.id} vacancy={x} />)}</div>
+        </section>
+      )}
     </Split>
   );
 }

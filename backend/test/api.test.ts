@@ -82,6 +82,14 @@ test('поиск: фильтры, гистограмма и постраничн
   assert.equal((await call('GET', '/vacancies?stack=COBOL')).status, 400);
 });
 
+test('похожие вакансии', async () => {
+  const { items } = (await call('GET', `/vacancies?stack=React&limit=1`)).body;
+  const similar = (await call('GET', `/vacancies/${items[0].id}/similar`)).body.items;
+  assert.ok(similar.length > 0 && similar.length <= 4);
+  assert.ok(similar.every((v: { id: string; stack: string[] }) => v.id !== items[0].id && v.stack.some((s) => items[0].stack.includes(s))));
+  assert.equal((await call('GET', '/vacancies/00000000-0000-4000-8000-000000000000/similar')).body.items.length, 0);
+});
+
 test('регистрация, вход и выход', async () => {
   ip++;
   const bad = await call('POST', '/auth/register', { email: 'x', password: '1' });

@@ -81,6 +81,25 @@ export function vacancyRoutes(app: FastifyInstance, sql: Sql) {
     return vacancy;
   });
 
+  /** Похожие: общий стек важнее всего, затем уровень и пересечение зарплатных вилок */
+  app.get<{ Params: { id: string } }>('/vacancies/:id/similar', async (req) => {
+    const id = parse(Uuid, req.params.id);
+    const items = await sql`
+      select ${listColumns(sql)}
+      from vacancies base
+      join vacancies v on v.id <> base.id and v.closed_at is null and v.stack && base.stack
+      join companies c on c.id = v.company_id
+      where base.id = ${id}
+      order by
+        cardinality(array(select unnest(v.stack) intersect select unnest(base.stack))) * 3
+          + (v.level = base.level)::int * 2
+          + (v.salary_from <= base.salary_to and v.salary_to >= base.salary_from)::int
+          + (v.city = base.city or v.format = 'remote')::int desc,
+        v.posted_at desc
+      limit 4`;
+    return { items };
+  });
+
   app.get<{ Params: { id: string } }>('/companies/:id', async (req) => {
     const id = parse(Uuid, req.params.id);
     const [company] = await sql`

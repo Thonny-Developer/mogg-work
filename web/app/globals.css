@@ -501,3 +501,4 @@ a.chip { display: inline-flex; align-items: center; }
 .slot-chosen { display: flex; align-items: center; gap: 8px; font-size: 20px; font-weight: 800; letter-spacing: -0.02em; }
 .slot-chosen svg { color: #1f9c6b; flex: none; }
 .slots .link { gap: 6px; justify-self: start; }
+.similar { margin-top: 56px; }
