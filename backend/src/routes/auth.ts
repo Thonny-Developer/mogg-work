@@ -1,4 +1,4 @@
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 
 import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from 'fastify';
 
@@ -7,7 +7,7 @@ import type { Sql } from '../db.ts';
 import { ApiError, parse } from '../errors.ts';
 import { LEGAL_VERSION } from '../legal.ts';
 import { CODE_MINUTES, codeLetter, type Mailer } from '../mail.ts';
-import { Credentials, Registration, Ticket, Verification } from '../schemas.ts';
+import { Credentials, Forgot, PasswordReset, Registration, Ticket, Verification } from '../schemas.ts';
 
 // Подбор пароля: не больше десяти попыток в минуту с одного адреса
 const limit = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } };
@@ -30,10 +30,10 @@ function checkPace(sends: number, wait: number) {
 
 export function authRoutes(app: FastifyInstance, sql: Sql, mailer: Mailer | null) {
   /** Отправляет код. Без SMTP пишет его в журнал, чтобы сервис можно было запустить у себя. */
-  async function sendCode(log: FastifyBaseLogger, email: string, code: string) {
+  async function sendCode(log: FastifyBaseLogger, email: string, code: string, purpose: 'signup' | 'reset' = 'signup') {
     if (!mailer) return log.warn({ email, code }, 'SMTP не настроен, код только в журнале');
     try {
-      await mailer(email, codeLetter(code));
+      await mailer(email, codeLetter(code, purpose));
     } catch (err) {
       log.error({ err }, 'письмо с кодом не отправлено');
       throw new ApiError(502, 'mail_failed', 'Не получилось отправить письмо. Попробуйте ещё раз чуть позже.');
@@ -130,4 +130,79 @@ export function authRoutes(app: FastifyInstance, sql: Sql, mailer: Mailer | null
   });
 
   app.get('/auth/me', async (req) => ({ user: await findUser(sql, req) }));
+
+  /**
+   * Код для нового пароля. Ответ одинаковый, есть аккаунт или нет: по нему нельзя узнать, зарегистрирована ли почта.
+   * Для чужой почты билет выдуманный и письмо не уходит.
+   */
+  app.post('/auth/forgot', limit, async (req, reply) => {
+    const { email } = parse(Forgot, req.body);
+    const code = newCode();
+    const codeHash = await hashPassword(code);
+    const ticket = await sql.begin(async (tx) => {
+      await tx`select pg_advisory_xact_lock(hashtextextended(${email}, 727004))`;
+      await tx`delete from password_resets where created_at < now() - interval '1 day'`;
+      const [seen] = await tx<{ sends: number; wait: number }[]>`
+        select coalesce(sum(sends), 0)::int as sends,
+          coalesce(ceil(${RESEND_SECONDS} - extract(epoch from now() - max(sent_at))), 0)::int as wait
+        from password_resets where email = ${email} and created_at > now() - interval '1 hour'`;
+      checkPace(seen!.sends, seen!.wait);
+      const [user] = await tx<{ id: string }[]>`select id from users where email = ${email}`;
+      if (!user) return null;
+      const [row] = await tx<{ id: string }[]>`
+        insert into password_resets (user_id, email, code_hash) values (${user.id}, ${email}, ${codeHash}) returning id`;
+      return row!.id;
+    });
+    if (!ticket) return reply.code(202).send({ ticket: randomUUID(), email, resendIn: RESEND_SECONDS });
+    try {
+      await sendCode(req.log, email, code, 'reset');
+    } catch (err) {
+      await sql`delete from password_resets where id = ${ticket}`;
+      throw err;
+    }
+    return reply.code(202).send({ ticket, email, resendIn: RESEND_SECONDS });
+  });
+
+  app.post('/auth/forgot/resend', limit, async (req) => {
+    const { ticket } = parse(Ticket, req.body);
+    const code = newCode();
+    const codeHash = await hashPassword(code);
+    const email = await sql.begin(async (tx) => {
+      const [row] = await tx<{ email: string }[]>`select email from password_resets where id = ${ticket}`;
+      if (!row) throw expired();
+      await tx`select pg_advisory_xact_lock(hashtextextended(${row.email}, 727004))`;
+      const [seen] = await tx<{ sends: number; wait: number }[]>`
+        select sum(sends)::int as sends, ceil(${RESEND_SECONDS} - extract(epoch from now() - max(sent_at)))::int as wait
+        from password_resets where email = ${row.email}`;
+      checkPace(seen!.sends, seen!.wait);
+      await tx`update password_resets set code_hash = ${codeHash}, attempts = 0, sends = sends + 1, sent_at = now() where id = ${ticket}`;
+      return row.email;
+    });
+    await sendCode(req.log, email, code, 'reset');
+    return { ticket, email, resendIn: RESEND_SECONDS };
+  });
+
+  /** Новый пароль закрывает все прежние сессии: если пароль украли, чужой вход больше не работает */
+  app.post('/auth/reset', limit, async (req, reply) => {
+    const { ticket, code, password } = parse(PasswordReset, req.body);
+    const [row] = await sql<{ user_id: string; code_hash: string; attempts: number }[]>`
+      update password_resets set attempts = attempts + 1
+      where id = ${ticket} and attempts < ${MAX_ATTEMPTS} and sent_at > now() - make_interval(mins => ${CODE_MINUTES})
+      returning user_id, code_hash, attempts`;
+    if (!row) throw expired();
+    if (!(await checkPassword(code, row.code_hash))) {
+      if (row.attempts >= MAX_ATTEMPTS) throw expired();
+      throw new ApiError(400, 'bad_code', 'Код не подошёл', { code: 'Код не подошёл. Проверьте цифры в последнем письме.' });
+    }
+    const hash = await hashPassword(password);
+    const [user] = await sql.begin(async (tx) => {
+      await tx`delete from sessions where user_id = ${row.user_id}`;
+      await tx`delete from password_resets where user_id = ${row.user_id}`;
+      return tx<{ id: string; email: string; avatar: string | null }[]>`
+        update users set password_hash = ${hash} where id = ${row.user_id}
+        returning id, email, ${avatarUrl(sql, 'users')} as avatar`;
+    });
+    const token = await openSession(sql, reply, user!.id);
+    return { user, ...(isApp(req) && { token }) };
+  });
 }

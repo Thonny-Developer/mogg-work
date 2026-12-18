@@ -7,6 +7,7 @@ import { ApiFail, send } from '@/lib/client';
 
 import { CodeForm, type Sent } from './CodeForm';
 import { Field } from './Field';
+import { ResetForm } from './ResetForm';
 import { Disc } from './ui';
 
 export function AuthForm({ next }: { next: string }) {
@@ -17,8 +18,10 @@ export function AuthForm({ next }: { next: string }) {
   const [busy, setBusy] = useState(false);
   const [fail, setFail] = useState<ApiFail | null>(null);
   const [sent, setSent] = useState<Sent | null>(null);
+  const [forgot, setForgot] = useState(false);
 
   if (sent) return <CodeForm sent={sent} next={next} onBack={() => setSent(null)} />;
+  if (forgot) return <ResetForm initialEmail={email} next={next} onBack={() => setForgot(false)} />;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -67,6 +70,7 @@ export function AuthForm({ next }: { next: string }) {
       )}
       {fail && !Object.keys(fail.fields).length && <p className="field-error" role="alert">{fail.message}</p>}
       <button className="pill" disabled={busy}>{isNew ? 'Получить код' : 'Войти'} <Disc /></button>
+      {!isNew && <button type="button" className="link forgot" onClick={() => setForgot(true)}>Забыли пароль?</button>}
     </form>
   );
 }

@@ -474,3 +474,4 @@ a.chip { display: inline-flex; align-items: center; }
 .cert-file { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; }
 .cert-file label { cursor: pointer; gap: 6px; }
 .cert-file input:focus-visible + label { outline: 3px solid var(--ink); outline-offset: 3px; }
+.forgot { justify-self: start; }

@@ -45,7 +45,7 @@ const login = async (email: string) => (await call('POST', '/auth/login', { emai
 
 before(async () => {
   await sql.unsafe('drop schema public cascade; create schema public');
-  assert.deepEqual(await migrate(sql), ['001_init.sql', '002_signups.sql', '003_features.sql', '004_profile.sql']);
+  assert.deepEqual(await migrate(sql), ['001_init.sql', '002_signups.sql', '003_features.sql', '004_profile.sql', '005_account.sql']);
   assert.deepEqual(await migrate(sql), []);
   assert.equal(await seed(sql, 'demo-pass-1'), true);
   assert.equal(await seed(sql, 'demo-pass-1'), false);
@@ -376,4 +376,28 @@ test('аватарка и сертификаты', async () => {
   await call('PUT', '/me/resume', RESUME, seeker);
   assert.deepEqual((await call('GET', '/me/resume', undefined, seeker)).body.resume.certificates, certificates);
   assert.equal((await call('GET', `/files/${cert.id}`)).res.headers['content-type'], 'application/pdf');
+});
+
+test('восстановление пароля', async () => {
+  ip++;
+  const old = (await signup('lost@mail.kz')).body.token;
+  const before = letters.length;
+  // Для чужой почты ответ такой же, но письма нет
+  const ghost = await call('POST', '/auth/forgot', { email: 'ghost@mail.kz' });
+  assert.equal(ghost.status, 202);
+  assert.equal(letters.length, before);
+  assert.equal((await call('POST', '/auth/reset', { ticket: ghost.body.ticket, code: '123456', password: 'new-pass-123' })).status, 410);
+
+  const { ticket } = (await call('POST', '/auth/forgot', { email: 'Lost@mail.kz' })).body;
+  assert.equal((await call('POST', '/auth/forgot', { email: 'lost@mail.kz' })).body.code, 'too_soon');
+  const code = letters.at(-1)!.code;
+  assert.equal((await call('POST', '/auth/reset', { ticket, code, password: 'short' })).status, 400);
+  const done = await call('POST', '/auth/reset', { ticket, code, password: 'new-pass-123' });
+  assert.equal(done.status, 200);
+  assert.equal(done.body.user.email, 'lost@mail.kz');
+  // Старая сессия закрыта, старый пароль не подходит, код второй раз не работает
+  assert.equal((await call('GET', '/auth/me', undefined, old)).body.user, null);
+  assert.equal((await call('POST', '/auth/login', { email: 'lost@mail.kz', password: 'secret-123' })).status, 401);
+  assert.equal((await call('POST', '/auth/login', { email: 'lost@mail.kz', password: 'new-pass-123' })).status, 200);
+  assert.equal((await call('POST', '/auth/reset', { ticket, code, password: 'new-pass-456' })).status, 410);
 });

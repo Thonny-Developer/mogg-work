@@ -21,6 +21,12 @@ export const Registration = Credentials.extend({
   accept: z.literal(true, 'Чтобы создать аккаунт, примите документы'),
 });
 export const Ticket = z.object({ ticket: z.uuid('Начните регистрацию заново') });
+export const Forgot = Credentials.pick({ email: true });
+export const PasswordReset = z.object({
+  ticket: z.uuid('Запросите код заново'),
+  code: z.string('Введите код').transform((s) => s.replace(/\s/g, '')).pipe(z.string().regex(/^\d{6}$/, 'В коде шесть цифр')),
+  password: Credentials.shape.password,
+});
 export const Verification = Ticket.extend({
   code: z.string('Введите код').transform((s) => s.replace(/\s/g, '')).pipe(z.string().regex(/^\d{6}$/, 'В коде шесть цифр')),
 });
