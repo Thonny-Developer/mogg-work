@@ -23,12 +23,12 @@ if [[ ${BEHIND_PROXY:-0} = 1 ]]; then
 fi
 
 cd "$(dirname "$0")"
-[[ -z $(git status --porcelain -- backend web docker-compose.yml docker-compose.prod.yml Caddyfile) ]] ||
+[[ -z $(git status --porcelain -- backend web docker-compose.yml docker-compose.prod.yml Caddyfile backup.sh) ]] ||
   echo 'Есть незакоммиченные правки, на сервер уйдёт последний коммит.' >&2
 
 archive=$(mktemp)
 trap 'rm -f "$archive"' EXIT
-git archive --format=tar.gz -o "$archive" HEAD backend web docker-compose.yml docker-compose.prod.yml Caddyfile
+git archive --format=tar.gz -o "$archive" HEAD backend web docker-compose.yml docker-compose.prod.yml Caddyfile backup.sh
 
 ssh "$target" 'mkdir -p mogg-work && cat > mogg-work/release.tgz' < "$archive"
 # Почта и сведения об операторе берутся из .env на этом компьютере
@@ -70,6 +70,11 @@ $compose up -d --build --wait --wait-timeout 300 --remove-orphans
 # Caddyfile подключён файлом, поэтому новый текст виден только после перезапуска
 $compose restart caddy
 $compose ps
+
+# Копия базы каждый день в 03:30, хранится 7 последних
+command -v crontab >/dev/null || { $sudo apt-get update -qq && $sudo apt-get install -y -qq cron; }
+( crontab -l 2>/dev/null | grep -v 'mogg-work/backup.sh' || true
+  echo "30 3 * * * $HOME/mogg-work/backup.sh >> $HOME/mogg-work/backups.log 2>&1" ) | crontab -
 echo "Пароль демо-аккаунтов: $(grep ^DEMO_PASSWORD= .env | cut -d= -f2)"
 REMOTE
 

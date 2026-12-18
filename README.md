@@ -43,11 +43,14 @@ BEHIND_PROXY=1 ./deploy.sh moggwork@moggwork.hosting.thonny.dev moggwork.hosting
 
 Скрипт ставит Docker, создаёт пароли, собирает контейнеры и получает сертификат HTTPS. Настройки почты он берёт из вашего `.env`. Повторный запуск обновляет код и не трогает базу. На сервер уходит последний коммит.
 
-Копия базы:
+Копии базы сервер делает сам каждый день в 03:30 в `~/mogg-work/backups`, хранит 7 последних. Сделать копию сейчас и скачать её себе:
 
 ```bash
-docker compose exec db pg_dump -U mogg mogg > backup.sql
+ssh имя@сервер mogg-work/backup.sh
+scp 'имя@сервер:mogg-work/backups/*.dump' ./backups/
 ```
+
+Восстановить: `docker compose exec -T db pg_restore -U mogg -d mogg --clean --if-exists < файл.dump`.
 
 ## Проверка
 
